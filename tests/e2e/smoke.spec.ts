@@ -6,11 +6,22 @@ test('startsidan visar det manuella huvudflödet utan horisontell scroll', async
 
   await expect(page).toHaveTitle(/HistaminKoll/)
   await expect(page.getByRole('heading', { level: 1, name: 'HistaminKoll' })).toBeVisible()
+  await expect(page.locator('.brand__logo img')).toBeVisible()
   await expect(
-    page.getByRole('heading', { name: 'Kontrollera din ingredienslista' }),
+    page.getByRole('heading', { name: 'Kontrollera en ingredienslista' }),
   ).toBeVisible()
   await expect(page.getByRole('button', { name: /Skriv ingredienser/i })).toBeVisible()
   await expect(page.getByRole('button', { name: /Skanna ingredienslista/i })).toBeVisible()
+
+  const undersizedButtons = await page.locator('button:visible').evaluateAll((buttons) =>
+    buttons
+      .filter((button) => button.getBoundingClientRect().height < 44)
+      .map((button) => ({
+        height: Math.round(button.getBoundingClientRect().height),
+        text: button.textContent?.trim() ?? '',
+      })),
+  )
+  expect(undersizedButtons).toEqual([])
 
   const overflowingElements = await page.evaluate(() => {
     const viewportWidth = document.documentElement.clientWidth
@@ -30,7 +41,10 @@ test('startsidan visar det manuella huvudflödet utan horisontell scroll', async
 test('analyserar på begäran och visar delresultat utan horisontell scroll', async ({ page }) => {
   await page.goto('/')
 
-  const input = page.getByRole('textbox', { name: 'Ingredienslista', exact: true })
+  const input = page.getByRole('textbox', {
+    name: 'Ingrediensförteckning',
+    exact: true,
+  })
   await input.fill('Ingredienser: broccoli, tomat, helt okänd testingrediens')
   await expect(
     page.getByRole('heading', { name: 'Histaminkompatibilitetsindex' }),
@@ -42,7 +56,7 @@ test('analyserar på begäran och visar delresultat utan horisontell scroll', as
     page.getByRole('heading', { name: 'Histaminkompatibilitetsindex' }),
   ).toBeVisible()
   await expect(
-    page.getByText('Delvis analys – vissa ingredienser hittades inte i databasen.'),
+    page.getByText('1 ingrediens kunde inte matchas tillförlitligt.'),
   ).toBeVisible()
   await expect(page.getByRole('heading', { level: 4, name: 'tomat' })).toBeVisible()
   await expect(
@@ -66,11 +80,13 @@ test('analyserar på begäran och visar delresultat utan horisontell scroll', as
 
 test('navigerar till den tillgängliga informationen om indexet', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('link', { name: 'Om indexet' }).click()
+  await page.getByRole('link', { name: 'Så fungerar det' }).click()
 
   await expect(page.getByRole('heading', { name: 'Så fungerar indexet' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Indexnivåer' })).toBeVisible()
-  await expect(page.getByText(/Dataversion:/)).toBeVisible()
+  await expect(
+    page.getByRole('contentinfo').getByText('Dataversion: 2024-08-29'),
+  ).toBeVisible()
   await expect(page.getByText('Okända ingredienser gör analysen ofullständig.')).toBeVisible()
 })
 
@@ -83,7 +99,9 @@ test('skipplänken och huvudflödet kan användas med tangentbord', async ({ pag
   await page.keyboard.press('Enter')
   await expect(page.locator('main')).toBeFocused()
 
-  await page.getByRole('textbox', { name: 'Ingredienslista', exact: true }).focus()
+  await page
+    .getByRole('textbox', { name: 'Ingrediensförteckning', exact: true })
+    .focus()
   await page.keyboard.type('broccoli')
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Analysera ingredienser' })).toBeFocused()
@@ -97,12 +115,10 @@ test('skanningsvyn ryms och visar lokal integritetsinformation', async ({ page }
   await page.goto('/')
   await page.getByRole('button', { name: /Skanna ingredienslista/i }).click()
 
-  await expect(page.getByLabel('Välj befintlig bild')).toBeAttached()
-  await expect(page.getByLabel('Ta nytt foto')).toBeAttached()
+  await expect(page.getByLabel('Välj bild')).toBeAttached()
+  await expect(page.getByLabel('Ta foto')).toBeAttached()
   await expect(
-    page.getByText(
-      'Din bild behandlas lokalt i webbläsaren och laddas inte upp för analys.',
-    ),
+    page.getByText('Bilden behandlas lokalt i din webbläsare.'),
   ).toBeVisible()
 
   const overflowingElements = await page.evaluate(() => {
@@ -179,7 +195,7 @@ test('kör verklig lokal OCR från produktionsbyggets worker och WASM @desktop',
     return canvas.toDataURL('image/png')
   })
 
-  await page.getByLabel('Välj befintlig bild').setInputFiles({
+  await page.getByLabel('Välj bild').setInputFiles({
     name: 'ingredienser.png',
     mimeType: 'image/png',
     buffer: Buffer.from(imageDataUrl.split(',')[1] ?? '', 'base64'),
@@ -202,7 +218,7 @@ test('kör verklig lokal OCR från produktionsbyggets worker och WASM @desktop',
   }
   await expect(ocrText).toHaveValue(/broccoli/i)
   await expect(
-    page.getByText('Kontrollera den avlästa texten innan du analyserar. OCR kan göra fel.'),
+    page.getByText('OCR kan läsa fel. Kontrollera texten innan analys.'),
   ).toBeVisible()
   await expect(
     page.getByRole('heading', { name: 'Histaminkompatibilitetsindex' }),

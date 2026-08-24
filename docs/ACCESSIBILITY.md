@@ -18,11 +18,11 @@ webbläsare och hjälpmedel.
   Färg används inte som enda informationsbärare.
 - Tydlig `:focus-visible`-markering och minst 44 pixlar höga primära
   interaktionsytor. Flödet kan användas med tangentbord.
-- Sidzoom är inte begränsad i viewport-inställningen. Text och kort kan radbrytas
+- Sidzoom är inte begränsad i viewport-inställningen. Text och resultat kan radbrytas
   utan att innehåll klipps.
-- Responsivt E2E-test körs vid 360, 390, 768 och 1024 pixlar samt desktop och
-  söker efter horisontellt överflöd. En separat 320-pixlarsprofil kontrollerar
-  reflow som proxy för 400 procent zoom på en 1280-pixlars vy.
+- Responsivt E2E-test körs vid 320, 360, 390, 430, 768, 1 024 och 1 440 pixlar och
+  söker efter horisontellt överflöd. 320-pixlarsprofilen kontrollerar även reflow
+  som proxy för 400 procent zoom på en 1280-pixlars vy.
 - Rörelse stängs i praktiken av när `prefers-reduced-motion: reduce` är aktivt.
 - Text-, status- och fokusfärgerna har granskats för kontrast mot sina avsedda
   bakgrunder.

@@ -154,37 +154,13 @@ export function ScanIngredientPanel({
   return (
     <div className="scan-panel" id="scan-input-panel">
       <div className="scan-panel__heading">
-        <span className="scan-panel__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9h8v7H8z" />
-          </svg>
-        </span>
-        <div>
-          <h3>Skanna ingredienslista</h3>
-          <p>Välj en bild från enheten eller ta ett nytt foto av ingredienslistan.</p>
-        </div>
+        <h3>Fotografera eller välj en bild</h3>
+        <p>Fotografera ingrediensförteckningen så rakt och tydligt som möjligt.</p>
       </div>
 
-      <aside className="privacy-note" aria-label="Integritetsinformation">
-        <span aria-hidden="true">✓</span>
-        <p>Din bild behandlas lokalt i webbläsaren och laddas inte upp för analys.</p>
-      </aside>
+      <p className="privacy-note">Bilden behandlas lokalt i din webbläsare.</p>
 
       <div className="image-inputs" aria-label="Välj ingrediensbild">
-        <div className="image-input-wrapper">
-          <input
-            className="image-input"
-            id="ingredient-image-library"
-            type="file"
-            accept="image/*"
-            disabled={isProcessing}
-            onChange={handleFileSelection}
-          />
-          <label className="button button--secondary file-picker" htmlFor="ingredient-image-library">
-            Välj befintlig bild
-          </label>
-        </div>
-
         <div className="image-input-wrapper">
           <input
             className="image-input"
@@ -195,8 +171,22 @@ export function ScanIngredientPanel({
             disabled={isProcessing}
             onChange={handleFileSelection}
           />
-          <label className="button button--secondary file-picker" htmlFor="ingredient-image-camera">
-            Ta nytt foto
+          <label className="button button--primary file-picker" htmlFor="ingredient-image-camera">
+            Ta foto
+          </label>
+        </div>
+
+        <div className="image-input-wrapper">
+          <input
+            className="image-input"
+            id="ingredient-image-library"
+            type="file"
+            accept="image/*"
+            disabled={isProcessing}
+            onChange={handleFileSelection}
+          />
+          <label className="button button--secondary file-picker" htmlFor="ingredient-image-library">
+            Välj bild
           </label>
         </div>
       </div>
@@ -264,14 +254,14 @@ export function ScanIngredientPanel({
       {ocrStatus === 'success' && (
         <form className="ocr-review" onSubmit={handleAnalyze}>
           <div className="ocr-review__heading">
-            <h3>Kontrollera den avlästa texten</h3>
+            <h3>Kontrollera avläst text</h3>
             {roundedConfidence !== null && (
               <span>Textigenkänningens tillförlitlighet: {roundedConfidence} %</span>
             )}
           </div>
 
           <p className="ocr-review__warning" id="ocr-review-help">
-            Kontrollera den avlästa texten innan du analyserar. OCR kan göra fel.
+            OCR kan läsa fel. Kontrollera texten innan analys.
           </p>
           {hasLowConfidence && (
             <p className="ocr-confidence-warning" role="status">

@@ -40,19 +40,19 @@ function contrast(foreground: string, background: string): number {
 
 describe('tillgänglighetskritiska stilar', () => {
   it.each([
-    ['--color-ink-soft', '--color-surface'],
-    ['--color-green', '--color-green-soft'],
-    ['--color-yellow', '--color-yellow-soft'],
-    ['--color-orange', '--color-orange-soft'],
-    ['--color-red', '--color-red-soft'],
-    ['--color-gray', '--color-gray-soft'],
+    ['--color-text-muted', '--color-surface'],
+    ['--risk-0', '--risk-0-soft'],
+    ['--risk-1', '--risk-1-soft'],
+    ['--risk-2', '--risk-2-soft'],
+    ['--risk-3', '--risk-3-soft'],
+    ['--risk-unknown', '--risk-unknown-soft'],
   ])('har minst 4,5:1 i textkontrast för %s', (foreground, background) => {
     expect(contrast(token(foreground), token(background))).toBeGreaterThanOrEqual(4.5)
   })
 
   it('ger inmatningskontroller en urskiljbar kant', () => {
     expect(
-      contrast(token('--color-border-strong'), token('--color-brand-pale')),
+      contrast(token('--color-border-strong'), token('--color-surface-subtle')),
     ).toBeGreaterThanOrEqual(3)
 
     const placeholderColor = /textarea::placeholder\s*\{[^}]*color:\s*(#[0-9a-f]{6})/isu.exec(
@@ -66,5 +66,10 @@ describe('tillgänglighetskritiska stilar', () => {
     expect(documentHtml).toContain('width=device-width, initial-scale=1.0')
     expect(documentHtml).not.toMatch(/user-scalable\s*=\s*no/iu)
     expect(globalStyles).toContain('@media (prefers-reduced-motion: reduce)')
+  })
+
+  it('behåller det återhållna visuella systemet utan gradienter', () => {
+    expect(globalStyles).not.toMatch(/(?:linear|radial|conic)-gradient/iu)
+    expect(globalStyles).not.toContain('backdrop-filter')
   })
 })

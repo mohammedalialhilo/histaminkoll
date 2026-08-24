@@ -121,6 +121,9 @@ histaminkoll/
 │   ├── sighi_public_dataset.py
 │   └── validate-sighi-data.py
 ├── src/
+│   ├── assets/
+│   │   └── brand/
+│   │       └── histaminkoll-logo.png
 │   ├── components/
 │   │   ├── analyzer/
 │   │   │   ├── AnalysisResults.tsx
@@ -424,7 +427,7 @@ inte ensamma som alias. Alias ska inte läggas till manuellt i frontendfilen.
 
 `notes` är ordagrant städad källtext, inte en kommentar från HistaminKoll.
 `category` och `subcategory` hämtas från PDF:ens rubrikrader. `source.page` används
-i ingredienskortets text `Källa: SIGHI, sida X`.
+i ingrediensresultatets text `Källa: SIGHI, sida X`.
 
 ### `reviewStatus` och `reviewNeeded`
 
@@ -795,6 +798,15 @@ Projektet använder vanlig global CSS, inte CSS Modules eller CSS-in-JS.
 - `src/styles/global.css` innehåller reset, layout, komponentklasser,
   tillståndsfärger, fokus, responsivitet och reduced-motion-regler.
 - `src/main.tsx` importerar först tokens och sedan globala stilar.
+- `src/assets/brand/histaminkoll-logo.png` är den levererade logotypen och visas
+  oförändrad i sidhuvudet. Beskärningen till den kompakta varumärkesytan görs med
+  CSS; skapa inte en separat omritad variant utan ett uttryckligt designbeslut.
+
+Det visuella systemet använder en varm neutral sidbakgrund, mörkgrön
+varumärkesfärg, systemtypsnitt, tunna avdelare och få ytor. Resultaten presenteras
+som en sammanhållen lista med separatorer. Undvik gradienter, dekorativa glödeffekter
+och onödiga kort-i-kort-mönster; riskfärgerna ska vara reserverade för
+indexinformation.
 
 Färgsystemet är grönt för 0, gult för 1, orange för 2, rött för 3 och grått för
 `?`, `-`, möjlig eller okänd träff. Färg får aldrig vara ensam informationsbärare.
@@ -808,17 +820,19 @@ separerad från riskfärgerna.
 ## 17. Responsive design
 
 CSS är mobile first. Baslayouten fungerar från 20 rem, alltså 320 CSS-pixlar med
-standardrotstorlek. Projektets huvudsakliga kontrollbredder är 360, 390, 768 och
-1 024 pixlar samt desktop; E2E innehåller även 320 pixlar som reflowkontroll.
+standardrotstorlek. E2E-profilerna är 320, 360, 390, 430, 768, 1 024 och 1 440
+pixlar breda. 320-pixlarsprofilen används också som reflowkontroll.
 
 Viktiga brytpunkter:
 
-- Från `40rem` (640 px) blir bland annat header, inmatningsval, bildväljare,
-  knapprader, resultatsammanfattning och informationskort flerkolumnslayouter.
-- Från `64rem` (1 024 px) visas ingredienskort i två kolumner och indexnivåerna i
-  tre kolumner.
+- Från `30rem` (480 px) kan formuläråtgärder och resultatradens övre del använda
+  flera kolumner när utrymmet räcker.
+- Från `40rem` (640 px) får sidan större marginaler. Resultatsammanfattning,
+  bildgranskning och sidfot kan använda två kolumner och indexnyckeln tre.
+- Från `64rem` (1 024 px) begränsas arbetsytan till `58rem` och indexnyckeln visas
+  i sex kolumner. Ingrediensresultaten ligger kvar som en läsbar enkolumnslista.
 
-Containern använder `min(100% - 2rem, 72rem)` på små skärmar och större sidmarginal
+Containern använder `min(100% - 2rem, 70rem)` på små skärmar och större sidmarginal
 från 40 rem. Gridkolumner använder `minmax(0, 1fr)`, rubriker och innehåll får
 radbrytas, och `body` blockerar oavsiktligt horisontellt överflöd. Nya komponenter
 ska ändå testas för faktisk overflow; `overflow-x: hidden` får inte användas för

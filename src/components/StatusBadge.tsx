@@ -9,16 +9,16 @@ export function StatusBadge({ level }: StatusBadgeProps) {
 
   return (
     <article
-      className={`status-card status-card--${level.tone}`}
+      className={`index-key__item index-key__item--${level.tone}`}
       role="listitem"
       aria-label={ariaLabel}
     >
-      <span className="status-card__index" aria-hidden="true">
+      <span className="index-key__index" aria-hidden="true">
         {level.index}
       </span>
-      <span className="status-card__copy" aria-hidden="true">
-        <strong>{level.label}</strong>
-        <span>{level.riskLabel}</span>
+      <span className="index-key__copy" aria-hidden="true">
+        <strong>{level.riskLabel}</strong>
+        <span>{level.label}</span>
       </span>
     </article>
   )

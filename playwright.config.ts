@@ -14,7 +14,7 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      use: { ...devices['Desktop Chrome'] },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
     {
       name: 'mobile-360',
@@ -32,6 +32,11 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } },
     },
     {
+      name: 'mobile-430',
+      grepInvert: /@desktop/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 430, height: 932 } },
+    },
+    {
       name: 'tablet-768',
       grepInvert: /@desktop/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } },
@@ -39,7 +44,7 @@ export default defineConfig({
     {
       name: 'tablet-1024',
       grepInvert: /@desktop/,
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1024, height: 900 } },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1024, height: 768 } },
     },
   ],
   webServer: {

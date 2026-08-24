@@ -112,7 +112,7 @@ export function IngredientResultCard({ result }: IngredientResultCardProps) {
 
           {result.processWarnings.map((warning) => (
             <p className="process-warning" key={`${warning.keyword}:${warning.observedForm}`}>
-              <span aria-hidden="true">!</span> {warning.message}
+              <strong>Observera:</strong> {warning.message}
             </p>
           ))}
 

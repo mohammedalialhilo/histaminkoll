@@ -49,7 +49,7 @@ Så här analyserar du en ingredienslista som text:
 2. Välj **Skriv ingredienser**.
 3. Kopiera ingrediensförteckningen från den källa du använder. Du kan också skriva
    ingredienserna själv.
-4. Klistra in texten i fältet **Ingredienslista**.
+4. Klistra in texten i fältet **Ingrediensförteckning**.
 5. Kontrollera att texten är fullständig och läsbar.
 6. Tryck på **Analysera ingredienser**. Appen analyserar inte automatiskt medan
    du skriver.
@@ -75,8 +75,8 @@ HistaminKoll kan läsa ingredienstext från JPG-, JPEG-, PNG- och WebP-bilder so
 högst 15 MB.
 
 1. Välj **Skanna ingredienslista**.
-2. Tryck på **Välj befintlig bild** för att välja ett foto från enheten, eller
-   **Ta nytt foto** för att använda kameran där webbläsaren stöder det.
+2. Tryck på **Välj bild** för att välja ett foto från enheten, eller **Ta foto**
+   för att använda kameran där webbläsaren stöder det.
 3. Kontrollera förhandsvisningen och tryck på **Läs text från bilden**.
 4. Vänta medan textigenkänningen pågår. Appen visar förloppet i procent.
 5. Läs texten i fältet **Avläst ingredienstext**.
@@ -108,7 +108,7 @@ att ta bort den valda bilden från arbetsvyn.
 
 ### Totalindex
 
-Det stora sammanfattningskortet visar produktens kända
+Den tydliga resultatsammanfattningen visar produktens kända
 histaminkompatibilitetsindex. Totalindexet bygger på det högsta bekräftade
 numeriska indexvärdet bland huvudingredienserna. Det är inte ett medelvärde.
 
@@ -151,9 +151,10 @@ inte totalindexet.
 
 ### Delvis analys
 
-Om en eller flera ingredienser inte hittas visas:
+Om en eller flera ingredienser inte hittas visas rubriken **Delvis analys** och
+antalet ingredienser som inte kunde matchas tillförlitligt, exempelvis:
 
-> Delvis analys – vissa ingredienser hittades inte i databasen.
+> 1 ingrediens kunde inte matchas tillförlitligt.
 
 Det kända totalindexet kan fortfarande visas, men analysen omfattar då inte alla
 ingredienser. Om källistan innehåller `?` eller `-` kan appen också tala om att

@@ -13,18 +13,15 @@ function App() {
       <AppHeader />
 
       <main id="huvudinnehall" tabIndex={-1}>
-        <section className="app-intro" aria-labelledby="intro-heading">
-          <div className="container app-intro__inner">
-            <p className="eyebrow">Ingredienskontroll</p>
-            <h2 id="intro-heading">Från ingredienslista till tydlig översikt</h2>
-            <p>
-              Skriv, klistra in eller läs text från ett foto och jämför ingredienserna
-              med den lokala källistan. Du bestämmer när analysen ska starta.
-            </p>
-          </div>
-        </section>
-
         <div className="container page-content">
+          <section className="app-intro" aria-labelledby="intro-heading">
+            <p className="section-label">Ingrediensanalys</p>
+            <h2 id="intro-heading">Kontrollera en ingredienslista</h2>
+            <p>
+              Klistra in ingredienser eller skanna en förpackning för att jämföra dem
+              med HistaminKolls SIGHI-baserade kompatibilitetsdata.
+            </p>
+          </section>
           <AnalyzerTool />
           <InformationSection />
         </div>

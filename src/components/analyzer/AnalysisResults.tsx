@@ -72,23 +72,34 @@ export function AnalysisResults({ analysis, stale }: AnalysisResultsProps) {
   const hasUnmatchedIngredients = analysis.ingredients.some(
     (result) => result.matchStatus !== 'matched',
   )
+  const unresolvedCount = analysis.ingredients.filter(
+    (result) => result.matchStatus !== 'matched',
+  ).length
 
   return (
     <section className="analysis-results" aria-labelledby="results-heading">
       <div className={`summary-card summary-card--${summaryPresentation.tone}`}>
         <div className="summary-card__content">
-          <p className="eyebrow">Resultat</p>
-          <h2 id="results-heading">Histaminkompatibilitetsindex</h2>
+          <p className="section-label">Analysresultat</p>
+          <h2 id="results-heading">
+            Histamin<wbr />kompatibilitets<wbr />index
+          </h2>
           <RatingBadge presentation={summaryPresentation} />
 
           {hasUnmatchedIngredients && (
             <p className="summary-card__partial">
-              Delvis analys – vissa ingredienser hittades inte i databasen.
+              <strong>Delvis analys</strong>
+              <span>
+                {unresolvedCount === 1
+                  ? '1 ingrediens kunde inte matchas tillförlitligt.'
+                  : `${unresolvedCount} ingredienser kunde inte matchas tillförlitligt.`}
+              </span>
             </p>
           )}
           {!hasUnmatchedIngredients && !analysis.analysisComplete && (
             <p className="summary-card__partial">
-              Analysen innehåller information som saknar ett numeriskt index.
+              <strong>Indexet är inte fullständigt</strong>
+              <span>Analysen innehåller information som saknar ett numeriskt index.</span>
             </p>
           )}
           {stale && (
@@ -98,15 +109,24 @@ export function AnalysisResults({ analysis, stale }: AnalysisResultsProps) {
           )}
         </div>
 
-        <div className="summary-card__count" aria-label={`${analysis.ingredients.length} analyserade ingredienser`}>
+        <div
+          className="summary-card__count"
+          aria-label={`${analysis.ingredients.length} analyserade ingredienser`}
+        >
           <strong>{analysis.ingredients.length}</strong>
-          <span>ingredienser</span>
+          <span>analyserade</span>
         </div>
       </div>
 
-      <SymbolLegend />
+      <div className="result-list-heading">
+        <div>
+          <p className="section-label">Detaljer</p>
+          <h3>Ingredienser</h3>
+        </div>
+        <span>{analysis.ingredients.length} resultat</span>
+      </div>
 
-      <div className="result-groups">
+      <div className="result-groups" aria-label="Ingrediensresultat">
         {resultGroups.map((group) => {
           const results = analysis.ingredients.filter(group.matches)
           if (!results.length) return null
@@ -133,7 +153,6 @@ export function AnalysisResults({ analysis, stale }: AnalysisResultsProps) {
       {analysis.traceSection.detected && (
         <section className="trace-results" aria-labelledby="trace-heading">
           <div className="trace-results__heading">
-            <span aria-hidden="true">i</span>
             <div>
               <h3 id="trace-heading">Kan innehålla / spårinformation</h3>
               <p>{analysis.traceSection.disclaimer}</p>
@@ -149,6 +168,8 @@ export function AnalysisResults({ analysis, stale }: AnalysisResultsProps) {
           </div>
         </section>
       )}
+
+      <SymbolLegend />
     </section>
   )
 }

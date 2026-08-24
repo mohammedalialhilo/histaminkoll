@@ -568,9 +568,9 @@ Sidan får inte presentera ett resultat som garanterat säkert eller som diagnos
 3. Kontrollera att sidan inte får horisontell scroll.
 4. Växla till **Skanna ingredienslista**.
 5. Kontrollera texten att bilden behandlas lokalt i webbläsaren.
-6. Välj **Välj befintlig bild** och använd JPG/JPEG, PNG eller WebP under 15 MiB.
+6. Välj **Välj bild** och använd JPG/JPEG, PNG eller WebP under 15 MiB.
 7. Kontrollera preview, filnamn och storlek.
-8. På en fysisk mobil, välj **Ta nytt foto** och kontrollera att webbläsaren
+8. På en fysisk mobil, välj **Ta foto** och kontrollera att webbläsaren
    erbjuder bakre kamera där plattformen stöder `capture="environment"`.
 9. Prova även ett felaktigt filformat och en fil över 15 MiB; svenska fel ska
    visas utan att OCR startar.

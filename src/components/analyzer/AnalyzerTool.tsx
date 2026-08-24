@@ -86,16 +86,7 @@ export function AnalyzerTool({ analyze = analyzeIngredients }: AnalyzerToolProps
 
   return (
     <>
-      <section className="analyzer" aria-labelledby="analyzer-heading">
-        <div className="analyzer__heading">
-          <p className="eyebrow">Ingrediensanalys</p>
-          <h2 id="analyzer-heading">Kontrollera din ingredienslista</h2>
-          <p>
-            Välj hur du vill lägga in ingredienserna. Analysen startar först när du
-            trycker på knappen.
-          </p>
-        </div>
-
+      <section className="analyzer" id="analysverktyg" aria-labelledby="intro-heading">
         <div className="mode-picker" role="group" aria-label="Välj inmatningssätt">
           <button
             type="button"
@@ -104,16 +95,7 @@ export function AnalyzerTool({ analyze = analyzeIngredients }: AnalyzerToolProps
             aria-controls="text-input-panel"
             onClick={() => setMode('text')}
           >
-            <span className="mode-option__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M7 3.75h7.5L19 8.25v12H7z" />
-                <path d="M14.5 3.75v4.5H19M10 12h6M10 15.5h6" />
-              </svg>
-            </span>
-            <span>
-              <strong>Skriv ingredienser</strong>
-              <small>Skriv eller klistra in text</small>
-            </span>
+            Skriv ingredienser
           </button>
 
           <button
@@ -123,25 +105,16 @@ export function AnalyzerTool({ analyze = analyzeIngredients }: AnalyzerToolProps
             aria-controls="scan-input-panel"
             onClick={() => setMode('scan')}
           >
-            <span className="mode-option__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M4 7.5h3l1.2-2h7.6l1.2 2h3v11H4z" />
-                <circle cx="12" cy="13" r="3.5" />
-              </svg>
-            </span>
-            <span>
-              <strong>Skanna ingredienslista</strong>
-              <small>Ta foto eller välj en bild</small>
-            </span>
+            Skanna ingredienslista
           </button>
         </div>
 
-        <div hidden={mode !== 'text'}>
+        <div className="input-panel" hidden={mode !== 'text'}>
           <form className="text-analyzer" id="text-input-panel" onSubmit={handleSubmit}>
             <div className="text-analyzer__field">
-              <label htmlFor="ingredient-text">Ingredienslista</label>
+              <label htmlFor="ingredient-text">Ingrediensförteckning</label>
               <p id="ingredient-help">
-                Exempel: Ingredienser: vatten, vetemjöl, tomat, citronsyra (E330)
+                Klistra in hela ingrediensförteckningen från förpackningen.
               </p>
               <textarea
                 ref={textareaRef}
@@ -180,7 +153,7 @@ export function AnalyzerTool({ analyze = analyzeIngredients }: AnalyzerToolProps
           </form>
         </div>
 
-        <div hidden={mode !== 'scan'}>
+        <div className="input-panel" hidden={mode !== 'scan'}>
           <ScanIngredientPanel
             ocrText={ocrText}
             onOcrTextChange={setOcrText}

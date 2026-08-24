@@ -8,9 +8,13 @@ describe('HistaminKolls manuella gränssnitt', () => {
     render(<App />)
 
     expect(screen.getByRole('heading', { level: 1, name: 'HistaminKoll' })).toBeInTheDocument()
+    expect(document.querySelector('.brand__logo img')).toHaveAttribute(
+      'src',
+      expect.stringContaining('histaminkoll-logo.png'),
+    )
     expect(
       screen.getByText(
-        'Kontrollera ingredienser mot en SIGHI-baserad lista för histaminkompatibilitet.',
+        'Klistra in ingredienser eller skanna en förpackning för att jämföra dem med HistaminKolls SIGHI-baserade kompatibilitetsdata.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Skriv ingredienser/i })).toHaveAttribute(
@@ -21,7 +25,7 @@ describe('HistaminKolls manuella gränssnitt', () => {
       'aria-pressed',
       'false',
     )
-    expect(screen.getByLabelText('Ingredienslista')).toHaveAttribute(
+    expect(screen.getByLabelText('Ingrediensförteckning')).toHaveAttribute(
       'placeholder',
       'Ingredienser: vatten, vetemjöl, tomat, citronsyra (E330)',
     )
@@ -33,7 +37,7 @@ describe('HistaminKolls manuella gränssnitt', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    const input = screen.getByLabelText('Ingredienslista')
+    const input = screen.getByLabelText('Ingrediensförteckning')
     await user.type(input, 'broccoli')
 
     expect(
@@ -58,7 +62,10 @@ describe('HistaminKolls manuella gränssnitt', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.type(screen.getByLabelText('Ingredienslista'), 'tomat, okänd testingrediens')
+    await user.type(
+      screen.getByLabelText('Ingrediensförteckning'),
+      'tomat, okänd testingrediens',
+    )
     await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
 
     expect(
@@ -73,7 +80,7 @@ describe('HistaminKolls manuella gränssnitt', () => {
       screen.getByRole('heading', { level: 4, name: 'tomat' }).closest('article'),
     ).toHaveClass('ingredient-result--orange')
     expect(
-      screen.getByText('Delvis analys – vissa ingredienser hittades inte i databasen.'),
+      screen.getByText('1 ingrediens kunde inte matchas tillförlitligt.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Osäkert / okänt' })).toBeInTheDocument()
     expect(screen.getAllByText('Okänd ingrediens')).not.toHaveLength(0)
@@ -88,7 +95,7 @@ describe('HistaminKolls manuella gränssnitt', () => {
 
     await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
 
-    const input = screen.getByLabelText('Ingredienslista')
+    const input = screen.getByLabelText('Ingrediensförteckning')
     expect(input).toHaveFocus()
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(
@@ -100,7 +107,7 @@ describe('HistaminKolls manuella gränssnitt', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    const input = screen.getByLabelText('Ingredienslista')
+    const input = screen.getByLabelText('Ingrediensförteckning')
     await user.type(input, ', ; () --- !!!')
     await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
 
@@ -118,7 +125,7 @@ describe('HistaminKolls manuella gränssnitt', () => {
     render(<App />)
 
     await user.type(
-      screen.getByLabelText('Ingredienslista'),
+      screen.getByLabelText('Ingrediensförteckning'),
       'okänd alfaingrediens, okänd betaingrediens',
     )
     await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
@@ -150,7 +157,7 @@ describe('HistaminKolls manuella gränssnitt', () => {
       />,
     )
 
-    await user.type(screen.getByLabelText('Ingredienslista'), 'broccoli')
+    await user.type(screen.getByLabelText('Ingrediensförteckning'), 'broccoli')
     await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
 
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -162,7 +169,7 @@ describe('HistaminKolls manuella gränssnitt', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    const input = screen.getByLabelText('Ingredienslista')
+    const input = screen.getByLabelText('Ingrediensförteckning')
     await user.type(input, 'broccoli')
     await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
     await user.type(input, ', tomat')
@@ -188,14 +195,14 @@ describe('HistaminKolls manuella gränssnitt', () => {
 
     await user.click(screen.getByRole('button', { name: /Skanna ingredienslista/i }))
 
-    expect(screen.getByLabelText('Ingredienslista')).not.toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Skanna ingredienslista' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Välj befintlig bild')).toBeInTheDocument()
-    expect(screen.getByLabelText('Ta nytt foto')).toHaveAttribute('capture', 'environment')
+    expect(screen.getByLabelText('Ingrediensförteckning')).not.toBeVisible()
     expect(
-      screen.getByText(
-        'Din bild behandlas lokalt i webbläsaren och laddas inte upp för analys.',
-      ),
+      screen.getByRole('heading', { name: 'Fotografera eller välj en bild' }),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Välj bild')).toBeInTheDocument()
+    expect(screen.getByLabelText('Ta foto')).toHaveAttribute('capture', 'environment')
+    expect(
+      screen.getByText('Bilden behandlas lokalt i din webbläsare.'),
     ).toBeInTheDocument()
   })
 
@@ -203,7 +210,7 @@ describe('HistaminKolls manuella gränssnitt', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.type(screen.getByLabelText('Ingredienslista'), 'tomat')
+    await user.type(screen.getByLabelText('Ingrediensförteckning'), 'tomat')
     await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
     await user.click(screen.getByText('Vad betyder symbolerna?'))
 
@@ -215,15 +222,15 @@ describe('HistaminKolls manuella gränssnitt', () => {
     expect(screen.getByText(/är inte en mätning av faktisk histaminhalt/i)).toBeInTheDocument()
     expect(screen.getByText('Okända ingredienser gör analysen ofullständig.')).toBeInTheDocument()
     expect(screen.getByText(/SIGHI – Lista över livsmedelskompatibilitet/)).toBeInTheDocument()
-    expect(screen.getByText(/2024-08-29/)).toBeInTheDocument()
-    expect(screen.getAllByText(/ersätter inte medicinsk bedömning/i)).toHaveLength(2)
+    expect(screen.getAllByText(/2024-08-29/)).toHaveLength(2)
+    expect(screen.getByText(/ersätter inte medicinsk bedömning/i)).toBeInTheDocument()
   })
 
   it('visar källans granskningsstatus utan att tolka en odefinierad markering', async () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.type(screen.getByLabelText('Ingredienslista'), 'cornflakes')
+    await user.type(screen.getByLabelText('Ingrediensförteckning'), 'cornflakes')
     await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
 
     expect(
@@ -238,7 +245,7 @@ describe('HistaminKolls manuella gränssnitt', () => {
     render(<App />)
 
     await user.type(
-      screen.getByLabelText('Ingredienslista'),
+      screen.getByLabelText('Ingrediensförteckning'),
       'ekologisk rökt broccoli. Kan innehålla spår av tomat.',
     )
     await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))

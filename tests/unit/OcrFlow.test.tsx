@@ -24,7 +24,7 @@ async function openScanMode() {
 }
 
 function selectLibraryImage(file: File) {
-  fireEvent.change(screen.getByLabelText('Välj befintlig bild'), {
+  fireEvent.change(screen.getByLabelText('Välj bild'), {
     target: { files: [file] },
   })
 }
@@ -43,8 +43,8 @@ describe('lokalt OCR-flöde', () => {
     const { unmount } = render(<App />)
     await openScanMode()
 
-    const libraryInput = screen.getByLabelText('Välj befintlig bild')
-    const cameraInput = screen.getByLabelText('Ta nytt foto')
+    const libraryInput = screen.getByLabelText('Välj bild')
+    const cameraInput = screen.getByLabelText('Ta foto')
     expect(libraryInput).toHaveAttribute('accept', 'image/*')
     expect(cameraInput).toHaveAttribute('accept', 'image/*')
     expect(cameraInput).toHaveAttribute('capture', 'environment')
@@ -57,9 +57,7 @@ describe('lokalt OCR-flöde', () => {
     expect(screen.getByText('ingredienser.webp')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Läs text från bilden' })).toBeEnabled()
     expect(
-      screen.getByText(
-        'Din bild behandlas lokalt i webbläsaren och laddas inte upp för analys.',
-      ),
+      screen.getByText('Bilden behandlas lokalt i din webbläsare.'),
     ).toBeInTheDocument()
     const revokeObjectUrlMock = Object.getOwnPropertyDescriptor(
       URL,
@@ -213,12 +211,12 @@ describe('lokalt OCR-flöde', () => {
   it('bevarar inmatningen när användaren växlar mellan text och bild', async () => {
     render(<App />)
     const user = userEvent.setup()
-    await user.type(screen.getByLabelText('Ingredienslista'), 'broccoli')
+    await user.type(screen.getByLabelText('Ingrediensförteckning'), 'broccoli')
     await user.click(screen.getByRole('button', { name: /Skanna ingredienslista/i }))
     selectLibraryImage(new File(['bild'], 'ingredienser.png', { type: 'image/png' }))
 
     await user.click(screen.getByRole('button', { name: /Skriv ingredienser/i }))
-    expect(screen.getByLabelText('Ingredienslista')).toHaveValue('broccoli')
+    expect(screen.getByLabelText('Ingrediensförteckning')).toHaveValue('broccoli')
 
     await user.click(screen.getByRole('button', { name: /Skanna ingredienslista/i }))
     expect(
