@@ -145,6 +145,8 @@ histaminkoll/
 │   │   ├── analyzer/
 │   │   │   ├── analyzeIngredients.ts
 │   │   │   ├── calculateOverallRating.ts
+│   │   │   ├── derivativeRules.ts
+│   │   │   ├── deriveBaseIngredient.ts
 │   │   │   ├── index.ts
 │   │   │   ├── matchIngredient.ts
 │   │   │   ├── normalizeIngredientText.ts
@@ -672,11 +674,15 @@ Matchningsordningen är fast:
 2. **Exakt alias** (`exact_alias`, confidence `0.99`).
 3. **Exakt E-nummer** (`exact_e_number`, confidence `0.99`). Former som `E211`,
    `E 211` och `e211` blir samma söknyckel.
-4. **Längsta kända fras** (`longest_phrase`). Den längsta normaliserade namn- eller
+4. **Konservativ härledning** (`derived_base` eller `compound_derived`). Detta får
+   bara ske när den fullständiga termen saknar en explicit post och en eller flera
+   basingredienser kan identifieras entydigt genom reglerna i
+   `derivativeRules.ts` och `deriveBaseIngredient.ts`.
+5. **Längsta kända fras** (`longest_phrase`). Den längsta normaliserade namn- eller
    aliasfrasen väljs först. Om resterande ord bara är en liten tillåten mängd
    format- eller processkvalificerare kan träffen bekräftas med confidence `0.9`.
    Annars blir den `possible_match` med confidence `0.72`.
-5. **Mycket försiktig kandidat** (`cautious_candidate`). Endast en term med minst
+6. **Mycket försiktig kandidat** (`cautious_candidate`). Endast en term med minst
    sju tecken, högst fyra ord, inga siffror, samma två första tecken, samma sista
    tecken och exakt en insättning, borttagning eller substitution kan föreslås.
    Det måste finnas exakt en unik kandidatterm. Confidence begränsas till högst
@@ -688,9 +694,39 @@ granskningsmarkering. Endast materiellt likvärdiga poster kan ge en bekräftad
 träff. En konflikt blir `possible_match` och kandidaterna visas; motorn väljer inte
 den medicinskt mest fördelaktiga posten.
 
+### Explicit och härledd bedömning
+
+En **explicit bedömning** innebär att ingrediensen matchade ett namn, alias eller
+E-nummer som faktiskt finns i SIGHI-datasetet. Den explicita posten vinner alltid,
+även om en möjlig basingrediens har högre eller lägre rating. `citronsyra` och
+`E330` är obligatoriska regressionsfall: de ska använda sina explicita
+tillsatsposter och får aldrig härledas från `citron`.
+
+En **härledd bedömning** innebär att den fullständiga ingrediensen saknas men att
+en formrelation är tydlig, till exempel `tomatpuré → tomat`. Generiska regler är
+begränsade till puré/puree, mos och pasta, plus ett litet granskat register för
+exempelvis tomatkoncentrat. Extrakt, pulver, juice, saft, olja, vinäger och sås
+ärver inte generiskt. Svenska sammansättningsstammar måste i slutänden slå upp ett
+exakt SIGHI-namn eller alias; det görs ingen fri substringmatchning.
+
+För `äppel- och jordgubbspuré` identifieras varje bas separat. Effektiv numerisk
+rating är högsta bekräftade föräldrarating, aldrig ett medelvärde. Flaggorna H!, H,
+A, L och B kombineras från källposterna och märks som ärvda. För deklarationer som
+`tomatpuré (tomat, tonfisk)` läses även explicit angivna inre ingredienser; en
+högre inre rating höjer resultatet. Okända inre delar sänker aldrig den kända
+nivån men gör analysen ofullständig.
+
+`MatchType` skiljer `exact`, `alias`, `e_number`, `modified_explicit`, `derived`,
+`compound_derived`, `possible_match` och `unknown`. Härledda resultat innehåller
+`effectiveRating`, `derivedFrom`, `derivationComplete` och eventuella
+`unresolvedDerivedParts`. UI ska skriva **Härledd bedömning**, ange
+basingrediens/källsida och får aldrig påstå att SIGHI explicit bedömt den härledda
+produktformen.
+
 Resultatstatusarna betyder:
 
-- `matched`: tillförlitlig träff; rating och källdata får användas i totalindex.
+- `matched`: tillförlitlig explicit eller fullständigt härledd träff; rating och
+  källdata får användas i totalindex.
 - `possible_match`: kandidat finns men får inte presenteras som bekräftad och
   påverkar inte totalindex.
 - `unknown`: ingen tillförlitlig träff; ingrediensen behålls i resultatet och
@@ -716,7 +752,9 @@ Endast `matchStatus === "matched"` och numeriska ratings 0–3 ingår i maximum.
 `possible_match` och `unknown` samlas som olösta ingredienser.
 
 Analysen är komplett endast när det finns minst en ingrediens och varje
-huvudingrediens är en bekräftad träff med numerisk rating. Om ett känt numeriskt
+huvudingrediens är en bekräftad träff med numerisk rating. En härledd träff måste
+dessutom ha `derivationComplete === true`; en okänd deklarerad underingrediens gör
+analysen partiell även om en känd miniminivå kan visas. Om ett känt numeriskt
 maximum finns tillsammans med okända, möjliga eller icke-numeriska resultat blir
 statusen `partial`. Om inget känt numeriskt index finns blir statusen
 `cannot_assess` och etiketten `Kan inte bedömas`; resultatet blir aldrig rating 0
@@ -891,8 +929,9 @@ Testing Library-matchers och gemensam testsetup.
 Rena enhetstester täcker:
 
 - svensk normalisering, parsning, procent, parenteser, processord och spårsektion;
-- exakt matchning, alias, E-nummer, frasmatchning, försiktiga kandidater,
-  källkonflikter och unknown;
+- exakt matchning, alias, E-nummer, explicit-före-härledd prioritet,
+  puré/mos/pasta, sammansatta baser, nästlade ingredienser, frasmatchning,
+  försiktiga kandidater, källkonflikter och unknown;
 - rating 0–3, `?`, `-`, totalindex och ofullständig analys;
 - bildtyper, 15 MiB-gräns och bilddimensioner;
 - runtimevalidering och publik projektion av SIGHI-data;

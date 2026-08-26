@@ -19,13 +19,15 @@ interface IngredientResultCardProps {
 }
 
 export function IngredientResultCard({ result }: IngredientResultCardProps) {
+  const isDerived =
+    result.matchType === 'derived' || result.matchType === 'compound_derived'
   const presentation =
     result.matchStatus === 'possible_match'
       ? possiblePresentation
       : result.rating !== null
         ? getCompatibilityPresentation(result.rating)
         : unknownPresentation
-  const title = result.matchedName ?? result.originalText
+  const title = isDerived ? result.originalText : (result.matchedName ?? result.originalText)
 
   return (
     <article className={`ingredient-result ingredient-result--${presentation.tone}`}>
@@ -33,7 +35,9 @@ export function IngredientResultCard({ result }: IngredientResultCardProps) {
         <div className="ingredient-result__heading">
           <p className="ingredient-result__status">
             {result.matchStatus === 'matched'
-              ? 'Identifierad ingrediens'
+              ? isDerived
+                ? 'Härledd bedömning'
+                : 'Explicit SIGHI-information'
               : result.matchStatus === 'possible_match'
                 ? 'Möjlig matchning'
                 : 'Okänd ingrediens'}
@@ -68,11 +72,34 @@ export function IngredientResultCard({ result }: IngredientResultCardProps) {
         </div>
       )}
 
+      {isDerived && result.matchStatus === 'matched' && (
+        <div className="ingredient-result__derived-note">
+          <strong>
+            Härledd från:{' '}
+            {result.derivedFrom.map((source) => source.name).join(', ')}
+          </strong>
+          <p>
+            {result.originalText} finns inte som en egen post i källistan.
+            Bedömningen baseras därför på{' '}
+            {result.derivedFrom.length === 1
+              ? `basingrediensen ${result.derivedFrom[0]?.name ?? ''}`
+              : 'de tydligt identifierade basingredienserna'}
+            .
+          </p>
+          {!result.derivationComplete && (
+            <p>
+              Alla delar kunde inte bedömas entydigt. Resultatet visar den högsta
+              bekräftade nivån och analysen är markerad som ofullständig.
+            </p>
+          )}
+        </div>
+      )}
+
       {result.matchStatus === 'matched' && (
         <>
           <dl className="ingredient-result__metadata">
             <div>
-              <dt>Kategori</dt>
+              <dt>{isDerived ? 'Basingrediensens kategori' : 'Kategori'}</dt>
               <dd>
                 {result.category}
                 {result.subcategory ? ` / ${result.subcategory}` : ''}
@@ -87,14 +114,22 @@ export function IngredientResultCard({ result }: IngredientResultCardProps) {
           </dl>
 
           {result.triggerLabels.length > 0 && (
-            <ul className="flag-list" aria-label={`Flaggor för ${title}`}>
-              {result.triggerLabels.map((flag) => (
-                <li key={flag}>
-                  <span aria-hidden="true">{flag}</span>
-                  {flagLabels[flag]}
-                </li>
-              ))}
-            </ul>
+            <div>
+              {isDerived && (
+                <p className="inherited-flag-label">Ärvda källflaggor</p>
+              )}
+              <ul
+                className="flag-list"
+                aria-label={`${isDerived ? 'Ärvda flaggor' : 'Flaggor'} för ${title}`}
+              >
+                {result.triggerLabels.map((flag) => (
+                  <li key={flag}>
+                    <span aria-hidden="true">{flag}</span>
+                    {flagLabels[flag]}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
 
           {result.uncertainTriggerColumns.length > 0 && (
@@ -123,9 +158,19 @@ export function IngredientResultCard({ result }: IngredientResultCardProps) {
             </div>
           )}
 
-          <p className="ingredient-result__source">
-            Källa: SIGHI, sida {result.sourcePage}
-          </p>
+          {isDerived ? (
+            <div className="ingredient-result__source">
+              {result.derivedFrom.map((source) => (
+                <p key={source.itemId}>
+                  Källa: SIGHI – {source.name}, sida {source.sourcePage}
+                </p>
+              ))}
+            </div>
+          ) : (
+            <p className="ingredient-result__source">
+              Källa: SIGHI, sida {result.sourcePage}
+            </p>
+          )}
         </>
       )}
     </article>

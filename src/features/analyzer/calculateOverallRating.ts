@@ -37,7 +37,10 @@ export function calculateOverallRating(
       : [],
   )
   const unresolvedIngredients = ingredients
-    .filter((ingredient) => ingredient.matchStatus !== 'matched')
+    .filter(
+      (ingredient) =>
+        ingredient.matchStatus !== 'matched' || !ingredient.derivationComplete,
+    )
     .map((ingredient) => ingredient.originalText)
   const analysisComplete =
     ingredients.length > 0 &&

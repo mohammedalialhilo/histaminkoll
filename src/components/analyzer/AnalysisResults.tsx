@@ -75,6 +75,11 @@ export function AnalysisResults({ analysis, stale }: AnalysisResultsProps) {
   const unresolvedCount = analysis.ingredients.filter(
     (result) => result.matchStatus !== 'matched',
   ).length
+  const incompleteDerivationCount = analysis.ingredients.filter(
+    (result) => result.matchStatus === 'matched' && !result.derivationComplete,
+  ).length
+  const hasIncompleteIngredients =
+    hasUnmatchedIngredients || incompleteDerivationCount > 0
 
   return (
     <section className="analysis-results" aria-labelledby="results-heading">
@@ -86,17 +91,21 @@ export function AnalysisResults({ analysis, stale }: AnalysisResultsProps) {
           </h2>
           <RatingBadge presentation={summaryPresentation} />
 
-          {hasUnmatchedIngredients && (
+          {hasIncompleteIngredients && (
             <p className="summary-card__partial">
               <strong>Delvis analys</strong>
               <span>
-                {unresolvedCount === 1
-                  ? '1 ingrediens kunde inte matchas tillförlitligt.'
-                  : `${unresolvedCount} ingredienser kunde inte matchas tillförlitligt.`}
+                {hasUnmatchedIngredients
+                  ? unresolvedCount === 1
+                    ? '1 ingrediens kunde inte matchas tillförlitligt.'
+                    : `${unresolvedCount} ingredienser kunde inte matchas tillförlitligt.`
+                  : incompleteDerivationCount === 1
+                    ? '1 härledd ingrediens innehåller delar som inte kunde bedömas.'
+                    : `${incompleteDerivationCount} härledda ingredienser innehåller delar som inte kunde bedömas.`}
               </span>
             </p>
           )}
-          {!hasUnmatchedIngredients && !analysis.analysisComplete && (
+          {!hasIncompleteIngredients && !analysis.analysisComplete && (
             <p className="summary-card__partial">
               <strong>Indexet är inte fullständigt</strong>
               <span>Analysen innehåller information som saknar ett numeriskt index.</span>

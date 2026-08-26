@@ -10,6 +10,8 @@ behöver ingen backend, databas eller användarinloggning.
 - Manuell analys av svenska ingredienslistor med stöd för bland annat
   skiljetecken, parenteser, procenttal och E-nummer.
 - Konservativ och deterministisk matchning mot ett validerat SIGHI-dataset.
+- Explicit SIGHI-matchning har alltid företräde; tydliga olistade produktformer
+  kan ärva högsta basingrediensrating utan att unknown någonsin blir index 0.
 - Tydligt totalindex baserat på högsta bekräftade numeriska indexvärde, aldrig
   medelvärde.
 - Separat presentation av okända och möjliga träffar, processvarningar och

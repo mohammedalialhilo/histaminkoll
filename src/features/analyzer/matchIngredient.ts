@@ -5,11 +5,15 @@ import {
   buildIngredientMatchForms,
   extractNormalizedENumbers,
 } from './normalizeIngredientText'
+import { deriveBaseIngredient } from './deriveBaseIngredient'
 import type {
+  DerivedIngredientSource,
   IngredientAnalysisResult,
   IngredientMatchIndex,
   MatchCandidate,
   MatchMethod,
+  MatchType,
+  NumericCompatibilityRating,
   ParsedIngredient,
 } from './types'
 
@@ -216,12 +220,14 @@ function unknownResult(ingredient: ParsedIngredient): IngredientAnalysisResult {
     normalizedText: ingredient.normalizedText,
     percentage: ingredient.percentage,
     matchStatus: 'unknown',
+    matchType: 'unknown',
     matchMessage: 'Ingrediensen kunde inte matchas tillförlitligt mot databasen.',
     matchMethod: null,
     confidence: null,
     sourceItemId: null,
     matchedName: null,
     rating: null,
+    effectiveRating: null,
     category: null,
     subcategory: null,
     sourcePage: null,
@@ -235,6 +241,29 @@ function unknownResult(ingredient: ParsedIngredient): IngredientAnalysisResult {
     sourceReviewNeeded: false,
     processWarnings: ingredient.processWarnings,
     candidates: [],
+    derivedFrom: [],
+    derivation: null,
+    derivationComplete: false,
+    unresolvedDerivedParts: [],
+  }
+}
+
+function matchTypeForMethod(matchMethod: MatchMethod): MatchType {
+  switch (matchMethod) {
+    case 'exact_name':
+      return 'exact'
+    case 'exact_alias':
+      return 'alias'
+    case 'exact_e_number':
+      return 'e_number'
+    case 'longest_phrase':
+      return 'modified_explicit'
+    case 'derived_base':
+      return 'derived'
+    case 'compound_derived':
+      return 'compound_derived'
+    case 'cautious_candidate':
+      return 'possible_match'
   }
 }
 
@@ -281,6 +310,7 @@ function resolvedResult(
     return {
       ...unknownResult(ingredient),
       matchStatus: 'possible_match',
+      matchType: 'possible_match',
       matchMessage:
         'En möjlig kandidat hittades, men träffen är inte tillräckligt tillförlitlig för att bekräftas.',
       matchMethod,
@@ -295,12 +325,14 @@ function resolvedResult(
     normalizedText: ingredient.normalizedText,
     percentage: ingredient.percentage,
     matchStatus: 'matched',
+    matchType: matchTypeForMethod(matchMethod),
     matchMessage: 'Ingrediensen matchades tillförlitligt mot databasen.',
     matchMethod,
     confidence,
     sourceItemId: item.id,
     matchedName: item.name,
     rating: item.rating,
+    effectiveRating: item.rating,
     category: item.category,
     subcategory: item.subcategory ?? null,
     sourcePage: item.source.page,
@@ -314,6 +346,137 @@ function resolvedResult(
     sourceReviewNeeded: item.reviewNeeded === true,
     processWarnings: ingredient.processWarnings,
     candidates: items.length > 1 ? candidates : [],
+    derivedFrom: [],
+    derivation: null,
+    derivationComplete: true,
+    unresolvedDerivedParts: [],
+  }
+}
+
+function isNumericRating(value: unknown): value is NumericCompatibilityRating {
+  return typeof value === 'number' && [0, 1, 2, 3].includes(value)
+}
+
+function combineTriggers(sources: readonly DerivedIngredientSource[]) {
+  return {
+    highlyPerishable: sources.some((source) => source.triggers.highlyPerishable),
+    highHistamine: sources.some((source) => source.triggers.highHistamine),
+    otherBiogenicAmines: sources.some(
+      (source) => source.triggers.otherBiogenicAmines,
+    ),
+    liberator: sources.some((source) => source.triggers.liberator),
+    daoBlocker: sources.some((source) => source.triggers.daoBlocker),
+  }
+}
+
+function derivedCandidate(
+  source: DerivedIngredientSource,
+  method: MatchMethod,
+  confidence: number,
+): MatchCandidate {
+  return {
+    itemId: source.itemId,
+    matchedName: source.name,
+    rating: source.rating,
+    category: source.category,
+    subcategory: source.subcategory,
+    sourcePage: source.sourcePage,
+    matchMethod: method,
+    confidence,
+  }
+}
+
+function resolvedDerivedResult(
+  ingredient: ParsedIngredient,
+  derivation: Extract<
+    NonNullable<ReturnType<typeof deriveBaseIngredient>>,
+    { status: 'resolved' }
+  >,
+): IngredientAnalysisResult {
+  const method: MatchMethod =
+    derivation.kind === 'compound_derived' ? 'compound_derived' : 'derived_base'
+  const confidence = derivation.kind === 'compound_derived' ? 0.95 : 0.98
+  const numericSources = derivation.sources.filter((source) =>
+    isNumericRating(source.rating),
+  )
+  const effectiveRating = numericSources.length
+    ? (Math.max(
+        ...numericSources.map((source) => source.rating as NumericCompatibilityRating),
+      ) as NumericCompatibilityRating)
+    : derivation.sources.length === 1
+      ? (derivation.sources[0]?.rating ?? null)
+      : null
+
+  if (effectiveRating === null) {
+    return {
+      ...unknownResult(ingredient),
+      matchStatus: 'possible_match',
+      matchType: 'possible_match',
+      matchMessage:
+        'En möjlig kandidat hittades, men träffen är inte tillräckligt tillförlitlig för att bekräftas.',
+      matchMethod: method,
+      confidence: 0.72,
+      candidates: derivation.sources.map((source) =>
+        derivedCandidate(source, method, 0.72),
+      ),
+      derivedFrom: derivation.sources,
+      derivation: `${ingredient.originalText} → ${derivation.sources.map((source) => source.name).join(', ')}`,
+      unresolvedDerivedParts: derivation.unresolvedParts,
+    }
+  }
+
+  const primarySource =
+    numericSources.find((source) => source.rating === effectiveRating) ??
+    derivation.sources[0]
+  if (!primarySource) return unknownResult(ingredient)
+
+  const triggers = combineTriggers(derivation.sources)
+  const triggerLabels = [
+    ...new Set(derivation.sources.flatMap((source) => source.triggerLabels)),
+  ]
+  const categorySet = new Set(derivation.sources.map((source) => source.category))
+  const category =
+    categorySet.size === 1 ? ([...categorySet][0] ?? null) : 'Flera kategorier'
+  const hasNonNumericParent = derivation.sources.some(
+    (source) => !isNumericRating(source.rating),
+  )
+
+  return {
+    originalText: ingredient.originalText,
+    normalizedText: ingredient.normalizedText,
+    percentage: ingredient.percentage,
+    matchStatus: 'matched',
+    matchType: derivation.kind,
+    matchMessage:
+      'Ingrediensen bedömdes utifrån en tydligt identifierad basingrediens i källistan.',
+    matchMethod: method,
+    confidence,
+    sourceItemId: primarySource.itemId,
+    matchedName: primarySource.name,
+    rating: effectiveRating,
+    effectiveRating,
+    category,
+    subcategory: derivation.sources.length === 1 ? primarySource.subcategory : null,
+    sourcePage: primarySource.sourcePage,
+    triggers,
+    sourceColumns: { ...primarySource.sourceColumns },
+    triggerLabels,
+    uncertainTriggerColumns: [
+      ...new Set(
+        derivation.sources.flatMap((source) => source.uncertainTriggerColumns),
+      ),
+    ],
+    freshnessSensitive: triggers.highlyPerishable,
+    freshnessLabel: triggers.highlyPerishable ? 'Färskhetskänslig' : null,
+    notes: null,
+    sourceReviewNeeded: derivation.sources.some((source) => source.sourceReviewNeeded),
+    processWarnings: ingredient.processWarnings,
+    candidates: [],
+    derivedFrom: derivation.sources,
+    derivation: `${ingredient.originalText} → ${derivation.sources.map((source) => source.name).join(', ')}`,
+    derivationComplete:
+      derivation.unresolvedParts.length === 0 && !hasNonNumericParent,
+    unresolvedDerivedParts: derivation.unresolvedParts,
   }
 }
 
@@ -475,6 +638,36 @@ export function matchIngredient(
         eNumbers[0] ?? '',
         eNumbers.length > 1 && !areMateriallyEquivalent(eNumberItems),
       )
+    }
+  }
+
+  const derivation = deriveBaseIngredient(ingredient.originalText, forms, index)
+  if (derivation?.status === 'resolved') {
+    return resolvedDerivedResult(ingredient, derivation)
+  }
+  if (derivation?.status === 'uncertain') {
+    const method: MatchMethod =
+      derivation.sources.length > 1 ? 'compound_derived' : 'derived_base'
+    if (!derivation.sources.length) {
+      return {
+        ...unknownResult(ingredient),
+        unresolvedDerivedParts: derivation.unresolvedParts,
+      }
+    }
+    return {
+      ...unknownResult(ingredient),
+      matchStatus: 'possible_match',
+      matchType: 'possible_match',
+      matchMessage:
+        'En möjlig kandidat hittades, men träffen är inte tillräckligt tillförlitlig för att bekräftas.',
+      matchMethod: method,
+      confidence: 0.72,
+      candidates: derivation.sources.map((source) =>
+        derivedCandidate(source, method, 0.72),
+      ),
+      derivedFrom: derivation.sources,
+      derivation: `${ingredient.originalText} → ${derivation.sources.map((source) => source.name).join(', ')}`,
+      unresolvedDerivedParts: derivation.unresolvedParts,
     }
   }
 

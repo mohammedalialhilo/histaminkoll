@@ -1,5 +1,6 @@
 export { analyzeIngredients } from './analyzeIngredients'
 export { calculateOverallRating } from './calculateOverallRating'
+export { deriveBaseIngredient } from './deriveBaseIngredient'
 export {
   createIngredientMatchIndex,
   defaultIngredientMatchIndex,

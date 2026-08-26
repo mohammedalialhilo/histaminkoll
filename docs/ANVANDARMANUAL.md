@@ -153,6 +153,18 @@ men inte tillräckligt säker träff visas den som **Möjlig matchning** tillsam
 med möjliga kandidater. En möjlig träff räknas inte som bekräftad och påverkar
 inte totalindexet.
 
+### Härledda bedömningar
+
+Om en produktform saknar en egen källpost men har en tydlig basingrediens kan den
+visas som **Härledd bedömning**. Exempel: om `tomat` har index 2 kan
+`tomatpuré` bedömas från tomat och behålla index 2. Resultatet visar
+**Härledd från**, ärvda symboler samt den verkliga SIGHI-posten och källsidan.
+Det betyder inte att SIGHI uttryckligen har en post för tomatpuré.
+
+En explicit SIGHI-post vinner alltid över härledning. Flera tydligt identifierade
+basingredienser använder den högsta ratingen, aldrig ett genomsnitt. Om någon del
+är okänd sänks inte den kända nivån, men analysen markeras som ofullständig.
+
 ### Delvis analys
 
 Om en eller flera ingredienser inte hittas visas rubriken **Delvis analys** och
@@ -212,6 +224,10 @@ som deltar i histaminnedbrytning.
 ## 7. Okända ingredienser
 
 **Okänd betyder inte säker eller farlig.**
+
+En saknad källpost betyder framför allt inte index 0. Index 0 visas bara för en
+explicit post med index 0 eller en tydlig härledning från en verifierad
+basingrediens med index 0.
 
 Det betyder bara att HistaminKoll inte kunde matcha ingrediensen tillförlitligt
 mot databasen. Det kan bland annat bero på att:

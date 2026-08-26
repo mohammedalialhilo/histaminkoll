@@ -44,6 +44,14 @@ deterministisk indexmatchning och separat totalbedömning. Okända och möjliga
 träffar behålls i resultatet. Spårsektioner analyseras separat och påverkar inte
 huvudingrediensernas totalindex.
 
+Matchningsprioriteten är explicit namn, explicit alias, E-nummer, konservativ
+härledning, sammansatt härledning, frasmatchning och slutligen försiktig kandidat
+eller unknown. Explicita SIGHI-poster skrivs aldrig över av härledning.
+`deriveBaseIngredient.ts` kan för ett begränsat antal tydliga svenska
+produktformer identifiera exakta basposter. Flera föräldrar kombineras med högsta
+bekräftade numeriska rating och ärvda källflaggor; de medelvärdesberäknas aldrig.
+Saknad eller tvetydig data blir aldrig rating 0.
+
 Det manuella gränssnittet i `src/components/analyzer/` ansvarar enbart för
 inmatning, interaktion och presentation. Analys startas uttryckligen av användaren;
 redigering efter analys markeras som inaktuell tills en ny analys begärs.

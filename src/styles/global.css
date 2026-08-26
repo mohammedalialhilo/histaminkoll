@@ -936,13 +936,23 @@ textarea[aria-invalid='true'] {
 }
 
 .ingredient-result__notice,
-.ingredient-result__source-note {
+.ingredient-result__source-note,
+.ingredient-result__derived-note {
   margin: var(--space-4) 0 0;
   padding: var(--space-3);
   border-inline-start: 3px solid var(--result-accent);
   color: var(--color-text-muted);
   background: var(--result-soft);
   font-size: 0.86rem;
+}
+
+.ingredient-result__derived-note {
+  border-inline-start-color: var(--color-brand);
+  background: var(--color-brand-soft);
+}
+
+.ingredient-result__derived-note p {
+  margin: var(--space-1) 0 0;
 }
 
 .ingredient-result__notice p {
@@ -986,6 +996,13 @@ textarea[aria-invalid='true'] {
   flex-wrap: wrap;
   gap: var(--space-2);
   list-style: none;
+}
+
+.inherited-flag-label {
+  margin: var(--space-4) 0 calc(var(--space-2) * -1);
+  color: var(--color-text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
 }
 
 .flag-list li {
@@ -1034,6 +1051,14 @@ textarea[aria-invalid='true'] {
   margin: var(--space-4) 0 0;
   color: var(--color-text-subtle);
   font-size: 0.78rem;
+}
+
+.ingredient-result__source p {
+  margin: 0;
+}
+
+.ingredient-result__source p + p {
+  margin-block-start: var(--space-1);
 }
 
 .symbol-legend {

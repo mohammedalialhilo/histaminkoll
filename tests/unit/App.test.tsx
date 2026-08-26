@@ -89,6 +89,29 @@ describe('HistaminKolls manuella gränssnitt', () => {
     ).not.toHaveLength(0)
   })
 
+  it('märker tomatpuré som härledd och visar ärvda källflaggor utan att felcitera SIGHI', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.type(screen.getByLabelText('Ingrediensförteckning'), 'tomatpuré')
+    await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
+
+    expect(screen.getByText('Härledd bedömning')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 4, name: 'tomatpuré' })).toBeInTheDocument()
+    expect(screen.getByText('Härledd från: tomat')).toBeInTheDocument()
+    expect(
+      screen.getByText(/tomatpuré finns inte som en egen post i källistan/iu),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Ärvda källflaggor')).toBeInTheDocument()
+    const inheritedFlags = screen.getByRole('list', {
+      name: 'Ärvda flaggor för tomatpuré',
+    })
+    expect(within(inheritedFlags).getByText('Hög histaminhalt')).toBeInTheDocument()
+    expect(within(inheritedFlags).getByText('Histaminfrisättare')).toBeInTheDocument()
+    expect(screen.getByText('Källa: SIGHI – tomat, sida 11')).toBeInTheDocument()
+    expect(screen.queryByText(/SIGHI-rating för tomatpuré/iu)).not.toBeInTheDocument()
+  })
+
   it('visar validering för tom inmatning och flyttar fokus till textfältet', async () => {
     const user = userEvent.setup()
     render(<App />)

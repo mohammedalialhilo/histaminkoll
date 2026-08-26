@@ -9,11 +9,22 @@ import type {
 export type NumericCompatibilityRating = 0 | 1 | 2 | 3
 export type NonNumericCompatibilityRating = '?' | '-'
 export type MatchStatus = 'matched' | 'possible_match' | 'unknown'
+export type MatchType =
+  | 'exact'
+  | 'alias'
+  | 'e_number'
+  | 'modified_explicit'
+  | 'derived'
+  | 'compound_derived'
+  | 'possible_match'
+  | 'unknown'
 
 export type MatchMethod =
   | 'exact_name'
   | 'exact_alias'
   | 'exact_e_number'
+  | 'derived_base'
+  | 'compound_derived'
   | 'longest_phrase'
   | 'cautious_candidate'
 
@@ -67,20 +78,39 @@ export interface MatchCandidate {
   confidence: number
 }
 
+export interface DerivedIngredientSource {
+  itemId: string
+  name: string
+  rating: CompatibilityRating
+  category: string
+  subcategory: string | null
+  sourcePage: number
+  relationship: 'base_ingredient' | 'declared_component'
+  triggers: HistamineTriggers
+  sourceColumns: SighiSourceColumns
+  triggerLabels: Array<'H!' | 'H' | 'A' | 'L' | 'B'>
+  uncertainTriggerColumns: UncertainTriggerColumn[]
+  notes: string | null
+  sourceReviewNeeded: boolean
+}
+
 export interface IngredientAnalysisResult {
   originalText: string
   normalizedText: string
   percentage: number | null
   matchStatus: MatchStatus
+  matchType: MatchType
   matchMessage:
     | 'Ingrediensen matchades tillförlitligt mot databasen.'
     | 'En möjlig kandidat hittades, men träffen är inte tillräckligt tillförlitlig för att bekräftas.'
+    | 'Ingrediensen bedömdes utifrån en tydligt identifierad basingrediens i källistan.'
     | 'Ingrediensen kunde inte matchas tillförlitligt mot databasen.'
   matchMethod: MatchMethod | null
   confidence: number | null
   sourceItemId: string | null
   matchedName: string | null
   rating: CompatibilityRating | null
+  effectiveRating: CompatibilityRating | null
   category: string | null
   subcategory: string | null
   sourcePage: number | null
@@ -94,6 +124,10 @@ export interface IngredientAnalysisResult {
   sourceReviewNeeded: boolean
   processWarnings: ProcessWarning[]
   candidates: MatchCandidate[]
+  derivedFrom: DerivedIngredientSource[]
+  derivation: string | null
+  derivationComplete: boolean
+  unresolvedDerivedParts: string[]
 }
 
 export interface OverallRatingResult {
