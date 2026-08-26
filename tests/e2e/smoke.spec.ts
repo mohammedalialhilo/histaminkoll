@@ -180,18 +180,24 @@ test('kör verklig lokal OCR från produktionsbyggets worker och WASM @desktop',
   const imageDataUrl = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
     canvas.width = 1400
-    canvas.height = 420
+    canvas.height = 720
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Canvas saknas i testwebbläsaren.')
 
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.fillStyle = '#111111'
-    context.font = '700 68px Arial, sans-serif'
-    context.fillText('INGREDIENSER:', 60, 105)
-    context.font = '56px Arial, sans-serif'
-    context.fillText('broccoli, tomat,', 60, 210)
-    context.fillText('citronsyra E330', 60, 315)
+    context.font = '700 58px Arial, sans-serif'
+    context.fillText('TOMATKETCHUP', 60, 85)
+    context.fillText('INGREDIENSER:', 60, 185)
+    context.font = '50px Arial, sans-serif'
+    context.fillText('broccoli, tomat,', 60, 285)
+    context.fillText('citronsyra E330', 60, 375)
+    context.font = '700 48px Arial, sans-serif'
+    context.fillText('NÄRINGSVÄRDE PER 100 G', 60, 500)
+    context.font = '44px Arial, sans-serif'
+    context.fillText('Energi 309 kJ / 73 kcal', 60, 580)
+    context.fillText('Protein 1,3 g   Salt 1,3 g', 60, 655)
     return canvas.toDataURL('image/png')
   })
 
@@ -200,12 +206,15 @@ test('kör verklig lokal OCR från produktionsbyggets worker och WASM @desktop',
     mimeType: 'image/png',
     buffer: Buffer.from(imageDataUrl.split(',')[1] ?? '', 'base64'),
   })
-  await expect(page.getByAltText('Förhandsvisning av vald ingrediensbild')).toBeVisible()
-  expect(localOcrRequests).toEqual([])
+  await expect(
+    page.getByText('Vi hittade ingredienslistan. Kontrollera markeringen.'),
+  ).toBeVisible({ timeout: 90_000 })
+  await expect(
+    page.getByAltText('Bild med markerat område för ingredienslistan'),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Använd markerat område' }).click()
 
-  await page.getByRole('button', { name: 'Läs text från bilden' }).click()
-
-  const ocrText = page.getByLabel('Avläst ingredienstext')
+  const ocrText = page.getByLabel('Avlästa ingredienser')
   const ocrFailure = page.getByText('Textigenkänningen misslyckades')
   const outcome = await Promise.race([
     ocrText.waitFor({ state: 'visible', timeout: 90_000 }).then(() => 'success' as const),
@@ -217,8 +226,9 @@ test('kör verklig lokal OCR från produktionsbyggets worker och WASM @desktop',
     )
   }
   await expect(ocrText).toHaveValue(/broccoli/i)
+  await expect(ocrText).not.toHaveValue(/Energi|Protein|kcal/i)
   await expect(
-    page.getByText('OCR kan läsa fel. Kontrollera texten innan analys.'),
+    page.getByText('Kontrollera att ingredienserna har lästs rätt innan analys.'),
   ).toBeVisible()
   await expect(
     page.getByRole('heading', { name: 'Histaminkompatibilitetsindex' }),
@@ -256,5 +266,136 @@ test('kör verklig lokal OCR från produktionsbyggets worker och WASM @desktop',
     indexedDatabases: [],
     localStorageItems: 0,
     sessionStorageItems: 0,
+  })
+})
+
+test('verifierar ingrediensbilder, rotation, liten text och låg kontrast @desktop', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  await page.goto('/')
+  await page.getByRole('button', { name: /Skanna ingredienslista/i }).click()
+
+  const scenarios = [
+    { name: 'bara-ingredienser', includeProduct: false, includeNutrition: false },
+    { name: 'ingredienser-nutrition', includeProduct: false, includeNutrition: true },
+    { name: 'hela-etiketten', includeProduct: true, includeNutrition: true },
+    {
+      name: 'roterad',
+      includeProduct: false,
+      includeNutrition: true,
+      rotationDegrees: 2.5,
+    },
+    {
+      name: 'liten-text',
+      includeProduct: false,
+      includeNutrition: true,
+      fontSize: 31,
+    },
+    {
+      name: 'lag-kontrast',
+      includeProduct: false,
+      includeNutrition: true,
+      foreground: '#777777',
+      background: '#eeeeee',
+    },
+  ]
+
+  for (const scenario of scenarios) {
+    const imageDataUrl = await page.evaluate((settings) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1400
+      canvas.height = 720
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Canvas saknas i testwebbläsaren.')
+      context.fillStyle = settings.background ?? '#ffffff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      context.save()
+      context.translate(canvas.width / 2, canvas.height / 2)
+      context.rotate(((settings.rotationDegrees ?? 0) * Math.PI) / 180)
+      context.translate(-canvas.width / 2, -canvas.height / 2)
+      context.fillStyle = settings.foreground ?? '#111111'
+      const fontSize = settings.fontSize ?? 48
+      let y = 90
+      if (settings.includeProduct) {
+        context.font = `700 ${fontSize + 8}px Arial, sans-serif`
+        context.fillText('TOMATKETCHUP MINDRE SOCKER', 70, y)
+        y += 100
+      }
+      context.font = `700 ${fontSize}px Arial, sans-serif`
+      context.fillText('INGREDIENSER:', 70, y)
+      context.font = `${fontSize}px Arial, sans-serif`
+      context.fillText('broccoli, tomat, citronsyra E330,', 70, y + 80)
+      context.fillText('socker, ättika, salt.', 70, y + 155)
+      if (settings.includeNutrition) {
+        context.font = `700 ${fontSize}px Arial, sans-serif`
+        context.fillText('NÄRINGSVÄRDE PER 100 G', 70, y + 265)
+        context.font = `${fontSize - 4}px Arial, sans-serif`
+        context.fillText('Energi 309 kJ / 73 kcal', 70, y + 335)
+        context.fillText('Protein 1,3 g   Salt 1,3 g', 70, y + 400)
+      }
+      context.restore()
+      return canvas.toDataURL('image/png')
+    }, scenario)
+
+    await page.getByLabel('Välj bild').setInputFiles({
+      name: `${scenario.name}.png`,
+      mimeType: 'image/png',
+      buffer: Buffer.from(imageDataUrl.split(',')[1] ?? '', 'base64'),
+    })
+    await expect(
+      page.getByText('Vi hittade ingredienslistan. Kontrollera markeringen.'),
+    ).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Använd markerat område' }).click()
+    const ingredientText = page.getByLabel('Avlästa ingredienser')
+    await expect(ingredientText).toBeVisible({ timeout: 30_000 })
+    await expect(ingredientText).toHaveValue(/broccoli/i)
+    await expect(ingredientText).not.toHaveValue(/TOMATKETCHUP|Energi|Protein|kcal/i)
+  }
+})
+
+test('manuell beskärning fungerar med touchkontroller på 390 × 844', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-390')
+  test.setTimeout(60_000)
+  await page.goto('/')
+  await page.getByRole('button', { name: /Skanna ingredienslista/i }).click()
+
+  const imageDataUrl = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1000
+    canvas.height = 600
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Canvas saknas i testwebbläsaren.')
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.fillStyle = '#111111'
+    context.font = '48px Arial, sans-serif'
+    context.fillText('broccoli, tomat, citronsyra E330, salt.', 60, 270)
+    return canvas.toDataURL('image/png')
+  })
+
+  await page.getByLabel('Välj bild').setInputFiles({
+    name: 'utan-rubrik.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(imageDataUrl.split(',')[1] ?? '', 'base64'),
+  })
+  await expect(
+    page.getByText('Ingredienslistan kunde inte identifieras automatiskt.'),
+  ).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('group', { name: 'Finjustera markeringen' })).toBeVisible()
+
+  const overflowingElements = await page.evaluate(() => {
+    const viewportWidth = document.documentElement.clientWidth
+    return Array.from(document.querySelectorAll<HTMLElement>('body *'))
+      .filter((element) => element.getBoundingClientRect().right > viewportWidth + 1)
+      .map((element) => element.className)
+  })
+  expect(overflowingElements).toEqual([])
+
+  await page.getByRole('button', { name: 'Använd markerat område' }).click()
+  await expect(page.getByLabel('Avlästa ingredienser')).toHaveValue(/broccoli/i, {
+    timeout: 30_000,
   })
 })

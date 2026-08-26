@@ -9,7 +9,8 @@ Ingen data skickas till en backend i denna grundversion.
   analyskomponenter för det manuella flödet.
 - `src/features/analyzer/` innehåller analysflödets React-fria domänlogik och dess
   parsning, matchning och totalbedömning.
-- `src/features/ocr/` innehåller filvalidering, minnessnål bildförbehandling och
+- `src/features/ocr/` innehåller filvalidering, bildförbehandling, typad
+  dokumentlayout, ingrediensregionsdetektion, näringsavvisning, beskärning och
   lazy-loadad lokal OCR med Tesseract.js.
 - `src/data/` innehåller en minimerad publik projektion av genererad SIGHI-data
   samt ett typat importlager. Ett runtimefilter kontrollerar källmetadata,
@@ -49,13 +50,25 @@ redigering efter analys markeras som inaktuell tills en ny analys begärs.
 
 ## Lokal OCR och integritet
 
-Tesseract-API:t importeras dynamiskt först när användaren väljer att läsa en bild.
+Tesseract-API:t importeras dynamiskt när en vald bild ska undersökas. Första passet
+kör svensk dokument-OCR med layoutdata. En ingrediensrubrik, radpositioner,
+kolumnöverlapp, stopprubriker och kontextuell näringsdetektion avgränsar ett
+föreslaget område. Saknas en tillförlitlig rubrik får användaren markera området
+manuellt; hela OCR-resultatet används aldrig som reservtext.
+
+Det bekräftade området skalas upp och läses en andra gång som ett tätt textblock.
+En färgvariant jämförs vid låg säkerhet med varsamt kontrastnormaliserad och skärpt
+gråskala. Rubriker, näringstabeller, streckkoder och fristående förpackningsnummer
+städas bort konservativt. E-nummer, procent, parenteser och svenska tecken bevaras.
+`RawOcrText` och `IngredientText` är skilda TypeScript-typer; skanningskomponenten
+kan bara lämna granskad `IngredientText` till analysen.
+
 Worker, WebAssembly-kärna och svensk språkmodell byggs som statiska resurser under
-`/ocr-assets/` och hämtas från samma origin. `cacheMethod: "none"` förhindrar
-Tesseracts IndexedDB-cache. Bilden hålls i arbetsminne via `File`, `Blob`, canvas och
-en tillfällig objekt-URL som återkallas när bilden byts eller komponenten avmonteras.
-OCR-text analyseras inte förrän användaren har granskat den och tryckt på
-analysknappen.
+`/ocr-assets/` och hämtas från samma origin. En worker återanvänds under sidbesöket
+och avslutas vid `pagehide`. `cacheMethod: "none"` förhindrar Tesseracts
+IndexedDB-cache. Bilden hålls i arbetsminne via `File`, `Blob`, canvas och en
+tillfällig objekt-URL som återkallas när bilden byts eller komponenten avmonteras.
+Ingredienstext analyseras först efter användarens granskning och uttryckliga klick.
 
 Applikationen använder inga beständiga webbläsarlager eller analytics-verktyg.
 Netlifys innehållssäkerhetspolicy begränsar anslutningar till samma origin. Se

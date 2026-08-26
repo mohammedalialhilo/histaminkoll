@@ -1,21 +1,70 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../../src/App'
+import { analyzeIngredients } from '../../src/features/analyzer'
+import { AnalyzerTool } from '../../src/components/analyzer/AnalyzerTool'
 import { preprocessIngredientImage } from '../../src/features/ocr/preprocessImage'
-import { recognizeIngredientImage } from '../../src/features/ocr/recognizeIngredientImage'
+import { performIngredientOcr } from '../../src/features/ocr/performIngredientOcr'
+import { performLayoutOcr } from '../../src/features/ocr/performLayoutOcr'
+import { IngredientSectionNotFoundError } from '../../src/features/ocr/performIngredientOcr'
+import { asIngredientText, asRawOcrText } from '../../src/features/ocr/ocrTypes'
 import { MAX_IMAGE_SIZE_BYTES } from '../../src/features/ocr/validateImageFile'
-import type { OcrRecognitionResult } from '../../src/features/ocr/types'
+import type { OcrLayoutResult, OcrLine } from '../../src/features/ocr/ocrTypes'
 
-vi.mock('../../src/features/ocr/preprocessImage', () => ({
-  preprocessIngredientImage: vi.fn(),
+vi.mock('../../src/features/ocr/preprocessImage', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/features/ocr/preprocessImage')>()
+  return { ...original, preprocessIngredientImage: vi.fn() }
+})
+
+vi.mock('../../src/features/ocr/performLayoutOcr', () => ({
+  performLayoutOcr: vi.fn(),
 }))
 
-vi.mock('../../src/features/ocr/recognizeIngredientImage', () => ({
-  recognizeIngredientImage: vi.fn(),
-}))
+vi.mock('../../src/features/ocr/performIngredientOcr', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/features/ocr/performIngredientOcr')>()
+  return { ...original, performIngredientOcr: vi.fn() }
+})
 
 const mockPreprocess = vi.mocked(preprocessIngredientImage)
-const mockRecognize = vi.mocked(recognizeIngredientImage)
+const mockLayoutOcr = vi.mocked(performLayoutOcr)
+const mockIngredientOcr = vi.mocked(performIngredientOcr)
+
+function makeLine(text: string, y: number): OcrLine {
+  return {
+    text,
+    confidence: 92,
+    bbox: { x0: 80, y0: y, x1: 760, y1: y + 34 },
+    words: [],
+    blockIndex: 0,
+    paragraphIndex: 0,
+    lineIndex: y,
+  }
+}
+
+function makeLayout(withHeading = true): OcrLayoutResult {
+  const lines = withHeading
+    ? [
+        makeLine('TOMATKETCHUP', 60),
+        makeLine('INGREDIENSER:', 300),
+        makeLine('Tomat, socker, ättika, salt.', 350),
+        makeLine('NÄRINGSVÄRDE', 430),
+        makeLine('Energi 309 kJ', 480),
+      ]
+    : [
+        makeLine('TOMATKETCHUP', 60),
+        makeLine('NÄRINGSVÄRDE', 300),
+        makeLine('Energi 309 kJ', 350),
+      ]
+
+  return {
+    rawOcrText: asRawOcrText(lines.map((line) => line.text).join('\n')),
+    confidence: 90,
+    blocks: [],
+    lines,
+    imageWidth: 900,
+    imageHeight: 1200,
+  }
+}
 
 async function openScanMode() {
   const user = userEvent.setup()
@@ -29,198 +78,205 @@ function selectLibraryImage(file: File) {
   })
 }
 
-describe('lokalt OCR-flöde', () => {
+async function selectAndWaitForAutomaticCrop() {
+  selectLibraryImage(new File(['bild'], 'etikett.webp', { type: 'image/webp' }))
+  await screen.findByText('Vi hittade ingredienslistan. Kontrollera markeringen.')
+}
+
+describe('lokalt tvåstegs-OCR-flöde', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockPreprocess.mockResolvedValue(new Blob(['bearbetad bild'], { type: 'image/jpeg' }))
-    mockRecognize.mockResolvedValue({
-      text: 'Ingredienser: broccoli, tomat',
+    mockLayoutOcr.mockResolvedValue(makeLayout())
+    mockIngredientOcr.mockResolvedValue({
+      ingredientText: asIngredientText('Tomat, socker, ättika, salt.'),
       confidence: 91,
+      source: 'automatic',
+      preprocessing: 'color',
     })
   })
 
-  it('erbjuder bildbibliotek och bakre kamera samt visar en godkänd bild', async () => {
+  it('erbjuder kamera/bildbibliotek, lokal integritet och granskar automatisk beskärning', async () => {
     const { unmount } = render(<App />)
     await openScanMode()
 
-    const libraryInput = screen.getByLabelText('Välj bild')
-    const cameraInput = screen.getByLabelText('Ta foto')
-    expect(libraryInput).toHaveAttribute('accept', 'image/*')
-    expect(cameraInput).toHaveAttribute('accept', 'image/*')
-    expect(cameraInput).toHaveAttribute('capture', 'environment')
+    expect(screen.getByLabelText('Välj bild')).toHaveAttribute('accept', 'image/*')
+    expect(screen.getByLabelText('Ta foto')).toHaveAttribute('capture', 'environment')
+    expect(screen.getByText('Bilden behandlas lokalt i din webbläsare.')).toBeInTheDocument()
 
-    selectLibraryImage(new File(['bild'], 'ingredienser.webp', { type: 'image/webp' }))
+    await selectAndWaitForAutomaticCrop()
+    expect(
+      screen.getByAltText('Bild med markerat område för ingredienslistan'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Använd markerat område' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Justera område' })).toBeEnabled()
 
-    expect(
-      screen.getByAltText('Förhandsvisning av vald ingrediensbild'),
-    ).toBeInTheDocument()
-    expect(screen.getByText('ingredienser.webp')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Läs text från bilden' })).toBeEnabled()
-    expect(
-      screen.getByText('Bilden behandlas lokalt i din webbläsare.'),
-    ).toBeInTheDocument()
     const revokeObjectUrlMock = Object.getOwnPropertyDescriptor(
       URL,
       'revokeObjectURL',
     )?.value as ReturnType<typeof vi.fn>
-    expect(revokeObjectUrlMock).not.toHaveBeenCalled()
     unmount()
-    expect(revokeObjectUrlMock).toHaveBeenCalledOnce()
+    expect(revokeObjectUrlMock).toHaveBeenCalled()
   })
 
-  it('avvisar en filtyp som inte stöds', async () => {
+  it('avvisar fel filtyp och för stora bilder före OCR', async () => {
     render(<App />)
     await openScanMode()
 
     selectLibraryImage(new File(['bild'], 'ingredienser.gif', { type: 'image/gif' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Filformatet stöds inte.')
+    expect(mockLayoutOcr).not.toHaveBeenCalled()
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Filformatet stöds inte. Välj en bild i JPG-, JPEG-, PNG- eller WebP-format.',
-    )
-    expect(
-      screen.queryByAltText('Förhandsvisning av vald ingrediensbild'),
-    ).not.toBeInTheDocument()
+    const largeFile = new File(['bild'], 'stor.jpg', { type: 'image/jpeg' })
+    Object.defineProperty(largeFile, 'size', { value: MAX_IMAGE_SIZE_BYTES + 1 })
+    selectLibraryImage(largeFile)
+    expect(screen.getByRole('alert')).toHaveTextContent('Bilden är för stor.')
+    expect(mockLayoutOcr).not.toHaveBeenCalled()
   })
 
-  it('avvisar en bild som är för stor', async () => {
-    render(<App />)
-    await openScanMode()
-
-    const file = new File(['bild'], 'stor.jpg', { type: 'image/jpeg' })
-    Object.defineProperty(file, 'size', { value: MAX_IMAGE_SIZE_BYTES + 1 })
-    selectLibraryImage(file)
-
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Bilden är för stor. Välj en bild som är högst 15 MB.',
-    )
-  })
-
-  it('visar OCR-laddning och fortskridande förlopp', async () => {
-    let finishRecognition: ((result: OcrRecognitionResult) => void) | undefined
-    mockRecognize.mockImplementation(
+  it('visar separata framsteg för layoutpasset', async () => {
+    let finishLayout: ((layout: OcrLayoutResult) => void) | undefined
+    mockLayoutOcr.mockImplementation(
       (_image, onProgress) =>
         new Promise((resolve) => {
-          finishRecognition = resolve
-          onProgress?.({ progress: 0.42 })
+          finishLayout = resolve
+          onProgress?.({ progress: 0.42, stage: 'layout' })
         }),
     )
 
     render(<App />)
-    const user = await openScanMode()
-    selectLibraryImage(new File(['bild'], 'ingredienser.png', { type: 'image/png' }))
-    await user.click(screen.getByRole('button', { name: 'Läs text från bilden' }))
+    await openScanMode()
+    selectLibraryImage(new File(['bild'], 'etikett.png', { type: 'image/png' }))
 
-    await waitFor(() => expect(mockRecognize).toHaveBeenCalledOnce())
-    expect(screen.getByRole('status')).toHaveTextContent('Textigenkänning pågår')
-    expect(screen.getByRole('progressbar')).toHaveValue(42)
-    expect(screen.getByRole('button', { name: 'Läser text…' })).toBeDisabled()
-
-    act(() => {
-      finishRecognition?.({ text: 'Ingredienser: broccoli', confidence: 90 })
-    })
-    expect(await screen.findByLabelText('Avläst ingredienstext')).toHaveValue(
-      'Ingredienser: broccoli',
-    )
-  })
-
-  it('visar ett svenskt fel när OCR misslyckas', async () => {
-    mockRecognize.mockRejectedValue(new Error('worker failed'))
-    render(<App />)
-    const user = await openScanMode()
-    selectLibraryImage(new File(['bild'], 'ingredienser.jpg', { type: 'image/jpeg' }))
-
-    await user.click(screen.getByRole('button', { name: 'Läs text från bilden' }))
-
-    expect(await screen.findByText('Textigenkänningen misslyckades')).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Försök med en skarpare bild med bättre ljus, eller skriv ingredienserna manuellt.',
-    )
-  })
-
-  it('visar fel när ingen läsbar text identifieras', async () => {
-    mockRecognize.mockResolvedValue({ text: '  ', confidence: 12 })
-    render(<App />)
-    const user = await openScanMode()
-    selectLibraryImage(new File(['bild'], 'suddig.jpg', { type: 'image/jpeg' }))
-
-    await user.click(screen.getByRole('button', { name: 'Läs text från bilden' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Ingen läsbar ingredienstext kunde identifieras.',
-    )
-    expect(screen.queryByLabelText('Avläst ingredienstext')).not.toBeInTheDocument()
-  })
-
-  it('visar låg tillförlitlighet och analyserar aldrig OCR-text automatiskt', async () => {
-    mockRecognize.mockResolvedValue({ text: 'Ingredienser: tomat', confidence: 48.4 })
-    render(<App />)
-    const user = await openScanMode()
-    selectLibraryImage(new File(['bild'], 'ingredienser.jpg', { type: 'image/jpeg' }))
-
-    await user.click(screen.getByRole('button', { name: 'Läs text från bilden' }))
-
-    expect(await screen.findByLabelText('Avläst ingredienstext')).toHaveValue(
-      'Ingredienser: tomat',
-    )
+    expect(await screen.findByText('Söker efter ingredienslistan')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar')).toHaveValue(23)
+    act(() => finishLayout?.(makeLayout()))
     expect(
-      screen.getByText('Textigenkänningen är osäker. Kontrollera texten noggrant.'),
+      await screen.findByText('Vi hittade ingredienslistan. Kontrollera markeringen.'),
+    ).toBeInTheDocument()
+  })
+
+  it('kör andra OCR-passet bara på vald region och visar endast ingredienser', async () => {
+    render(<App />)
+    const user = await openScanMode()
+    await selectAndWaitForAutomaticCrop()
+
+    expect(screen.queryByRole('heading', { name: 'Histaminkompatibilitetsindex' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Använd markerat område' }))
+
+    expect(await screen.findByLabelText('Avlästa ingredienser')).toHaveValue(
+      'Tomat, socker, ättika, salt.',
+    )
+    expect(screen.getByText('Hög textigenkänningssäkerhet')).toBeInTheDocument()
+    expect(mockIngredientOcr).toHaveBeenCalledOnce()
+    const [sourceImage, usedCrop, usedSource, progressCallback] =
+      mockIngredientOcr.mock.calls[0] ?? []
+    expect(sourceImage).toBeInstanceOf(Blob)
+    expect(usedCrop?.width).toBeGreaterThan(0)
+    expect(usedCrop?.height).toBeGreaterThan(0)
+    expect(usedSource).toBe('automatic')
+    expect(progressCallback).toEqual(expect.any(Function))
+    expect(screen.queryByText(/Energi 309|TOMATKETCHUP/)).not.toBeInTheDocument()
+  })
+
+  it('misslyckas stängt till manuell beskärning utan ingrediensrubrik', async () => {
+    mockLayoutOcr.mockResolvedValue(makeLayout(false))
+    render(<App />)
+    await openScanMode()
+    selectLibraryImage(new File(['bild'], 'framsida.jpg', { type: 'image/jpeg' }))
+
+    expect(
+      await screen.findByText('Ingredienslistan kunde inte identifieras automatiskt.'),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole('heading', { name: 'Histaminkompatibilitetsindex' }),
-    ).not.toBeInTheDocument()
+      screen.getByText(/Markera ingrediensförteckningen i bilden eller skriv ingredienserna manuellt/),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Avlästa ingredienser')).not.toBeInTheDocument()
+    expect(mockIngredientOcr).not.toHaveBeenCalled()
   })
 
-  it('låter användaren redigera OCR-texten och analysera med samma analysmotor', async () => {
+  it('ger en touchvänlig manuell beskärning och tillåter rubriklös ingredienstext', async () => {
+    mockLayoutOcr.mockResolvedValue(makeLayout(false))
+    mockIngredientOcr.mockResolvedValue({
+      ingredientText: asIngredientText('Vatten, socker, E211.'),
+      confidence: 76,
+      source: 'manual',
+      preprocessing: 'enhanced',
+    })
     render(<App />)
     const user = await openScanMode()
-    selectLibraryImage(new File(['bild'], 'ingredienser.jpg', { type: 'image/jpeg' }))
-    await user.click(screen.getByRole('button', { name: 'Läs text från bilden' }))
+    selectLibraryImage(new File(['bild'], 'etikett.jpg', { type: 'image/jpeg' }))
 
-    const ocrTextarea = await screen.findByLabelText('Avläst ingredienstext')
-    await user.clear(ocrTextarea)
-    await user.type(ocrTextarea, 'tomat')
+    expect(await screen.findByRole('group', { name: 'Finjustera markeringen' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Vänsterkant')).toHaveAttribute('type', 'range')
+    await user.click(screen.getByRole('button', { name: 'Använd markerat område' }))
+
+    expect(await screen.findByLabelText('Avlästa ingredienser')).toHaveValue(
+      'Vatten, socker, E211.',
+    )
+    expect(mockIngredientOcr).toHaveBeenCalledWith(
+      expect.any(Blob),
+      expect.any(Object),
+      'manual',
+      expect.any(Function),
+    )
+  })
+
+  it('går tillbaka till manuell beskärning när regiontexten inte är säker', async () => {
+    mockIngredientOcr.mockRejectedValue(new IngredientSectionNotFoundError())
+    render(<App />)
+    const user = await openScanMode()
+    await selectAndWaitForAutomaticCrop()
+    await user.click(screen.getByRole('button', { name: 'Använd markerat område' }))
+
+    expect(await screen.findByText(/Texten i markeringen kunde inte identifieras säkert/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Avlästa ingredienser')).not.toBeInTheDocument()
+  })
+
+  it('visar begriplig lågkonfidensvarning utan vetenskapligt säkerhetsanspråk', async () => {
+    mockIngredientOcr.mockResolvedValue({
+      ingredientText: asIngredientText('Tomat, salt.'),
+      confidence: 48.4,
+      source: 'automatic',
+      preprocessing: 'enhanced',
+    })
+    render(<App />)
+    const user = await openScanMode()
+    await selectAndWaitForAutomaticCrop()
+    await user.click(screen.getByRole('button', { name: 'Använd markerat område' }))
+
+    expect(
+      await screen.findByText(
+        'Kontrollera texten noggrant – delar av texten kunde vara svåra att läsa.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/48/)).not.toBeInTheDocument()
+  })
+
+  it('analyserar bara användargranskad IngredientText och aldrig layoutens råtext', async () => {
+    const analyze = vi.fn(analyzeIngredients)
+    render(<AnalyzerTool analyze={analyze} />)
+    const user = await openScanMode()
+    await selectAndWaitForAutomaticCrop()
+    await user.click(screen.getByRole('button', { name: 'Använd markerat område' }))
+
+    const textarea = await screen.findByLabelText('Avlästa ingredienser')
+    await user.clear(textarea)
+    await user.type(textarea, 'tomat')
     await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
 
-    expect(
-      screen.getByRole('heading', { name: 'Histaminkompatibilitetsindex' }),
-    ).toBeInTheDocument()
-    expect(screen.getAllByLabelText('Index 2. Hög risk. Dålig tolerans.')).toHaveLength(2)
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith('tomat'))
+    expect(analyze).not.toHaveBeenCalledWith(expect.stringContaining('Energi'))
+    expect(screen.getByRole('heading', { name: 'Histaminkompatibilitetsindex' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 4, name: 'tomat' })).toBeInTheDocument()
   })
 
-  it('avvisar redigerad OCR-text som bara består av skiljetecken', async () => {
-    render(<App />)
-    const user = await openScanMode()
-    selectLibraryImage(new File(['bild'], 'ingredienser.jpg', { type: 'image/jpeg' }))
-    await user.click(screen.getByRole('button', { name: 'Läs text från bilden' }))
-
-    const ocrTextarea = await screen.findByLabelText('Avläst ingredienstext')
-    await user.clear(ocrTextarea)
-    await user.type(ocrTextarea, ', ; () --- !!!')
-    await user.click(screen.getByRole('button', { name: 'Analysera ingredienser' }))
-
-    expect(ocrTextarea).toHaveFocus()
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Ingen ingrediens kunde identifieras. Skriv minst ett ingrediensnamn.',
-    )
-    expect(
-      screen.queryByRole('heading', { name: 'Histaminkompatibilitetsindex' }),
-    ).not.toBeInTheDocument()
-  })
-
-  it('bevarar inmatningen när användaren växlar mellan text och bild', async () => {
+  it('behåller textinmatningsläget när användaren växlar', async () => {
     render(<App />)
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('Ingrediensförteckning'), 'broccoli')
     await user.click(screen.getByRole('button', { name: /Skanna ingredienslista/i }))
-    selectLibraryImage(new File(['bild'], 'ingredienser.png', { type: 'image/png' }))
-
     await user.click(screen.getByRole('button', { name: /Skriv ingredienser/i }))
     expect(screen.getByLabelText('Ingrediensförteckning')).toHaveValue('broccoli')
-
-    await user.click(screen.getByRole('button', { name: /Skanna ingredienslista/i }))
-    expect(
-      screen.getByAltText('Förhandsvisning av vald ingrediensbild'),
-    ).toBeInTheDocument()
   })
 })

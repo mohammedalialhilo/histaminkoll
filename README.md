@@ -16,7 +16,8 @@ behöver ingen backend, databas eller användarinloggning.
   spårinformation.
 - Visning av index, risketikett, kategori, källsida, anmärkningar och symbolerna
   H!, H, A, L och B.
-- Lokal svensk OCR med redigerbar text före analys.
+- Tvåstegs lokal svensk OCR som avgränsar ingrediensregionen, avvisar näringsdata
+  och erbjuder manuell beskärning före redigerbar text och analys.
 - Mobilanpassat och tangentbordsanvändbart gränssnitt med färgoberoende
   resultatetiketter.
 
@@ -115,7 +116,10 @@ eller API-nycklar.
 
 ## OCR och integritet
 
-Tesseract.js importeras först när användaren väljer att läsa text från en bild.
+Tesseract.js importeras när en vald bild undersöks. Första passet använder lokal
+dokumentlayout för att hitta ingrediensrubriken; användaren bekräftar eller
+justerar regionen och ett andra pass läser bara beskärningen. Om regionen inte kan
+identifieras visas manuell beskärning i stället för att analysera hela etiketten.
 Worker, WASM-kärna och svensk språkdata byggs som statiska resurser och hämtas
 från samma origin.
 

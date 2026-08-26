@@ -151,10 +151,17 @@ histaminkoll/
 │   │   │   ├── parseIngredients.ts
 │   │   │   └── types.ts
 │   │   └── ocr/
+│   │       ├── cropIngredientRegion.ts
+│   │       ├── detectIngredientRegion.ts
+│   │       ├── detectNutritionSection.ts
+│   │       ├── extractIngredientSection.ts
 │   │       ├── index.ts
+│   │       ├── ocrTypes.ts
+│   │       ├── performIngredientOcr.ts
+│   │       ├── performLayoutOcr.ts
 │   │       ├── preprocessImage.ts
 │   │       ├── README.md
-│   │       ├── recognizeIngredientImage.ts
+│   │       ├── tesseractWorker.ts
 │   │       ├── types.ts
 │   │       └── validateImageFile.ts
 │   ├── lib/
@@ -730,20 +737,23 @@ OCR-flödet ligger i `src/features/ocr/` och
 - Bilden visas via en tillfällig objekt-URL.
 - `createImageBitmap(file, { imageOrientation: "from-image" })` används när det
   stöds, med HTML-bild som fallback.
-- Bilden skalas aldrig upp. Maximal dimension är 2 400 pixlar och maximalt
+- Hela bilden skalas inte upp. Maximal dimension är 2 400 pixlar och maximalt
   pixelantal är 5 000 000.
-- Canvas får vit bakgrund och hög bildutjämningskvalitet. Resultatet blir JPEG
-  med kvalitetsvärde `0.94`.
+- Den bekräftade ingrediensbeskärningen skalas vid behov upp cirka 1,65–2,5 gånger,
+  dock högst 2 800 pixlar eller 5 000 000 pixlar.
+- Ett varsamt alternativ skapas med gråskala, percentilbaserad
+  kontrastnormalisering och modest skärpning. Ingen hård tröskling används som kan
+  förstöra kantutjämnad liten text.
 
 ### Tesseract
 
-`recognizeIngredientImage.ts` importerar
-`tesseract.js/dist/tesseract.esm.min.js` dynamiskt först vid OCR. Workern skapas
-med:
+`tesseractWorker.ts` importerar `tesseract.js/dist/tesseract.esm.min.js`
+dynamiskt. Samma worker återanvänds för layoutpass, beskuret ingredienspass och
+omläsning under sidbesöket. Den avslutas vid `pagehide`. Workern skapas med:
 
 - språk `swe`;
 - `OEM.LSTM_ONLY`;
-- `PSM.AUTO`;
+- `PSM.AUTO` för dokumentlayout och `PSM.SINGLE_BLOCK` för den täta beskärningen;
 - automatisk rotation vid igenkänning;
 - bevarade mellanrum;
 - `cacheMethod: "none"`;
@@ -760,14 +770,20 @@ Vite-pluginen i `vite.config.ts` publicerar versionslåsta npm-resurser som:
 /ocr-assets/lang/swe.traineddata.gz
 ```
 
-Tesseract väljer lämplig kärnvariant efter webbläsarstöd. Progressmeddelanden
-mappas till en monoton procentsats i UI. Confidence visas när Tesseract lämnar
-värdet; under 70 procent visas en särskild osäkerhetsvarning.
+Tesseract väljer lämplig kärnvariant efter webbläsarstöd. Layoutpasset begär
+block-, stycke-, rad- och orddata med bounding boxes. En konservativ
+ingrediensrubrik krävs för automatisk region: svenska varianter, begränsade
+I/l/1- och Ö/O-fel samt nordisk/engelsk reserv stöds. Regionen avslutas vid tydlig
+stopprubrik eller kontextuellt identifierad näringstabell. Saknad rubrik leder till
+manuell beskärning, aldrig analys av hela råtexten.
 
-OCR-resultatet måste innehålla minst tre läsbara bokstavs- eller siffertecken.
-Efter lyckad OCR flyttas fokus till en redigerbar textarea. Ingen analys startar
-automatiskt: användaren måste granska texten och trycka på
-`Analysera ingredienser`.
+Det beskurna passets färgvariant används direkt vid god säkerhet. Vid lägre
+säkerhet körs även den förbättrade gråskalevarianten och den starkaste giltiga
+ingredienssektionen väljs. UI visar kvalitativ hög-/kontrollvarning, inte ett
+vetenskapligt säkerhetsmått. Efter lyckad OCR flyttas fokus till en redigerbar
+textarea. Endast `IngredientText`, aldrig `RawOcrText`, kan passera
+skanningskomponentens analyscallback. Användaren måste alltid granska texten och
+trycka på `Analysera ingredienser`.
 
 ## 15. Bildintegritet
 

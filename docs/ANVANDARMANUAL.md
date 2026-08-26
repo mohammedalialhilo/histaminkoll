@@ -77,21 +77,25 @@ högst 15 MB.
 1. Välj **Skanna ingredienslista**.
 2. Tryck på **Välj bild** för att välja ett foto från enheten, eller **Ta foto**
    för att använda kameran där webbläsaren stöder det.
-3. Kontrollera förhandsvisningen och tryck på **Läs text från bilden**.
-4. Vänta medan textigenkänningen pågår. Appen visar förloppet i procent.
-5. Läs texten i fältet **Avläst ingredienstext**.
-6. Rätta fel, saknade tecken och felaktiga radbrytningar.
-7. Tryck på **Analysera ingredienser**.
-8. Läs totalindexet och resultaten per ingrediens.
+3. Vänta medan appen söker efter ingredienslistan lokalt i bilden.
+4. Om listan hittas: kontrollera markeringen och välj **Använd markerat område**
+   eller **Justera område**.
+5. Om listan inte hittas: flytta markeringen och finjustera vänsterkant,
+   överkant, bredd och höjd så att bara ingredienslistan är med. Välj sedan
+   **Använd markerat område**.
+6. Läs texten i fältet **Avlästa ingredienser**.
+7. Rätta fel, saknade tecken och felaktiga radbrytningar.
+8. Tryck på **Analysera ingredienser**.
+9. Läs totalindexet och resultaten per ingrediens.
 
 OCR betyder optisk textigenkänning, alltså att text läses från en bild. OCR kan
 göra fel även om bilden ser tydlig ut. Appen analyserar därför aldrig den avlästa
 texten automatiskt. Du får alltid möjlighet att kontrollera och ändra texten
 först.
 
-Om textigenkänningen har låg tillförlitlighet visas varningen:
+Om textigenkänningen är osäker visas varningen:
 
-> Textigenkänningen är osäker. Kontrollera texten noggrant.
+> Kontrollera texten noggrant – delar av texten kunde vara svåra att läsa.
 
 För bättre avläsning:
 
@@ -370,7 +374,7 @@ har kontrollerats mot källistan.
 ## 15. Snabbstart
 
 1. Välj **Skriv ingredienser** och klistra in listan, eller välj
-   **Skanna ingredienslista** och tryck **Läs text från bilden**.
+   **Skanna ingredienslista**, välj en bild och bekräfta ingrediensmarkeringen.
 2. Kontrollera texten och rätta eventuella OCR-fel.
 3. Tryck **Analysera ingredienser**.
 4. Läs totalindexet, varje ingrediens samt okända och delvisa resultat.

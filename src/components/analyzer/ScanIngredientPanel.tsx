@@ -1,24 +1,43 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import {
+  asIngredientText,
+  detectIngredientRegion,
+  IngredientSectionNotFoundError,
+  performIngredientOcr,
+  performLayoutOcr,
   preprocessIngredientImage,
-  recognizeIngredientImage,
   validateImageFile,
 } from '../../features/ocr'
+import type {
+  IngredientRegionSource,
+  IngredientText,
+  NormalizedCropRectangle,
+} from '../../features/ocr'
+import { ImageCropSelector } from './ImageCropSelector'
 
-const LOW_CONFIDENCE_THRESHOLD = 70
+const HIGH_CONFIDENCE_THRESHOLD = 80
+const DEFAULT_MANUAL_CROP: NormalizedCropRectangle = {
+  x: 0.05,
+  y: 0.2,
+  width: 0.9,
+  height: 0.55,
+}
 
 interface ScanIngredientPanelProps {
-  ocrText: string
-  onOcrTextChange: (text: string) => void
-  onAnalyze: (text: string) => 'success' | 'no_ingredients' | 'error'
+  ingredientText: IngredientText
+  onIngredientTextChange: (text: IngredientText) => void
+  onAnalyze: (text: IngredientText) => 'success' | 'no_ingredients' | 'error'
 }
 
-type OcrStatus = 'idle' | 'processing' | 'success' | 'error'
-
-function isReadableText(text: string): boolean {
-  return /[\p{L}\p{N}]{3}/u.test(text)
-}
+type OcrStatus =
+  | 'idle'
+  | 'locating'
+  | 'crop_review'
+  | 'manual_crop'
+  | 'recognizing'
+  | 'success'
+  | 'error'
 
 function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toLocaleString('sv-SE', {
@@ -28,12 +47,15 @@ function formatFileSize(bytes: number): string {
 }
 
 export function ScanIngredientPanel({
-  ocrText,
-  onOcrTextChange,
+  ingredientText,
+  onIngredientTextChange,
   onAnalyze,
 }: ScanIngredientPanelProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [preparedImage, setPreparedImage] = useState<Blob | null>(null)
+  const [crop, setCrop] = useState<NormalizedCropRectangle>(DEFAULT_MANUAL_CROP)
+  const [cropSource, setCropSource] = useState<IngredientRegionSource>('manual')
   const [fileError, setFileError] = useState('')
   const [ocrError, setOcrError] = useState('')
   const [reviewError, setReviewError] = useState('')
@@ -41,11 +63,13 @@ export function ScanIngredientPanel({
   const [progress, setProgress] = useState(0)
   const [confidence, setConfidence] = useState<number | null>(null)
   const previewUrlRef = useRef<string | null>(null)
+  const operationIdRef = useRef(0)
   const ocrTextareaRef = useRef<HTMLTextAreaElement>(null)
-  const isProcessing = ocrStatus === 'processing'
+  const isProcessing = ocrStatus === 'locating' || ocrStatus === 'recognizing'
 
   useEffect(
     () => () => {
+      operationIdRef.current += 1
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
     },
     [],
@@ -53,19 +77,60 @@ export function ScanIngredientPanel({
 
   function replacePreviewUrl(file: File | null) {
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
-
     const nextUrl = file ? URL.createObjectURL(file) : null
     previewUrlRef.current = nextUrl
     setPreviewUrl(nextUrl)
   }
 
   function resetOcrResult() {
+    operationIdRef.current += 1
     setOcrStatus('idle')
+    setPreparedImage(null)
+    setCrop(DEFAULT_MANUAL_CROP)
+    setCropSource('manual')
     setOcrError('')
     setReviewError('')
     setProgress(0)
     setConfidence(null)
-    onOcrTextChange('')
+    onIngredientTextChange(asIngredientText(''))
+  }
+
+  async function locateIngredientList(file: File) {
+    const operationId = ++operationIdRef.current
+    setOcrStatus('locating')
+    setOcrError('')
+    setProgress(1)
+
+    try {
+      const prepared = await preprocessIngredientImage(file)
+      if (operationId !== operationIdRef.current) return
+      setPreparedImage(prepared)
+      const layout = await performLayoutOcr(prepared, ({ progress: value }) => {
+        if (operationId !== operationIdRef.current) return
+        setProgress(Math.round(Math.min(1, Math.max(0, value)) * 55))
+      })
+      if (operationId !== operationIdRef.current) return
+
+      const detectedRegion = detectIngredientRegion(layout)
+      if (!detectedRegion) {
+        setCrop(DEFAULT_MANUAL_CROP)
+        setCropSource('manual')
+        setOcrStatus('manual_crop')
+        setProgress(0)
+        return
+      }
+
+      setCrop(detectedRegion.normalizedCrop)
+      setCropSource('automatic')
+      setOcrStatus('crop_review')
+      setProgress(55)
+    } catch {
+      if (operationId !== operationIdRef.current) return
+      setOcrStatus('error')
+      setOcrError(
+        'Bilden kunde inte undersökas. Försök med en skarpare bild eller markera ingredienslistan manuellt.',
+      )
+    }
   }
 
   function handleFileSelection(event: ChangeEvent<HTMLInputElement>) {
@@ -79,83 +144,97 @@ export function ScanIngredientPanel({
       return
     }
 
+    resetOcrResult()
     setFileError('')
     setSelectedFile(file)
     replacePreviewUrl(file)
-    resetOcrResult()
+    void locateIngredientList(file)
   }
 
   function removeSelectedImage() {
+    resetOcrResult()
     setSelectedFile(null)
     replacePreviewUrl(null)
     setFileError('')
-    resetOcrResult()
   }
 
-  async function handleReadImage() {
-    if (!selectedFile || isProcessing) return
+  function beginManualCrop() {
+    if (!preparedImage && selectedFile) {
+      void locateIngredientList(selectedFile)
+      return
+    }
+    setCropSource('manual')
+    setOcrStatus('manual_crop')
+    setOcrError('')
+  }
 
-    setOcrStatus('processing')
+  async function readSelectedRegion() {
+    if (!preparedImage || isProcessing) return
+    const operationId = ++operationIdRef.current
+    setOcrStatus('recognizing')
     setOcrError('')
     setReviewError('')
-    setProgress(1)
+    setProgress(56)
     setConfidence(null)
-    onOcrTextChange('')
+    onIngredientTextChange(asIngredientText(''))
 
     try {
-      const preparedImage = await preprocessIngredientImage(selectedFile)
-      const result = await recognizeIngredientImage(preparedImage, ({ progress: value }) => {
-        const nextProgress = Math.round(Math.min(1, Math.max(0, value)) * 100)
-        setProgress((currentProgress) => Math.max(currentProgress, nextProgress))
-      })
+      const result = await performIngredientOcr(
+        preparedImage,
+        crop,
+        cropSource,
+        ({ progress: value }) => {
+          if (operationId !== operationIdRef.current) return
+          setProgress(55 + Math.round(Math.min(1, Math.max(0, value)) * 45))
+        },
+      )
+      if (operationId !== operationIdRef.current) return
 
-      if (!isReadableText(result.text)) {
-        setOcrStatus('error')
-        setOcrError(
-          'Ingen läsbar ingredienstext kunde identifieras. Försök med en skarpare bild med bättre ljus, eller skriv ingredienserna manuellt.',
-        )
-        return
-      }
-
-      onOcrTextChange(result.text)
+      onIngredientTextChange(result.ingredientText)
       setConfidence(result.confidence)
       setProgress(100)
       setOcrStatus('success')
       requestAnimationFrame(() => ocrTextareaRef.current?.focus())
-    } catch {
+    } catch (error) {
+      if (operationId !== operationIdRef.current) return
+      if (error instanceof IngredientSectionNotFoundError) {
+        setCropSource('manual')
+        setOcrStatus('manual_crop')
+        setOcrError(
+          'Texten i markeringen kunde inte identifieras säkert som en ingredienslista. Justera markeringen eller skriv ingredienserna manuellt.',
+        )
+        return
+      }
       setOcrStatus('error')
       setOcrError(
-        'Texten kunde inte läsas från bilden. Försök med en skarpare bild med bättre ljus, eller skriv ingredienserna manuellt.',
+        'Texten kunde inte läsas från markeringen. Försök med bättre ljus, en skarpare bild eller en ny beskärning.',
       )
     }
   }
 
   function handleAnalyze(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!ocrText.trim()) {
-      setReviewError('Kontrollera och fyll i den avlästa texten innan du analyserar.')
+    if (!ingredientText.trim()) {
+      setReviewError('Kontrollera och fyll i ingredienslistan innan du analyserar.')
       ocrTextareaRef.current?.focus()
       return
     }
 
     setReviewError('')
-    const analysisResult = onAnalyze(ocrText)
+    const analysisResult = onAnalyze(ingredientText)
     if (analysisResult === 'no_ingredients') {
       setReviewError('Ingen ingrediens kunde identifieras. Skriv minst ett ingrediensnamn.')
       ocrTextareaRef.current?.focus()
     }
   }
 
-  const roundedConfidence =
-    confidence === null ? null : Math.round(Math.min(100, Math.max(0, confidence)))
-  const hasLowConfidence =
-    roundedConfidence !== null && roundedConfidence < LOW_CONFIDENCE_THRESHOLD
+  const hasHighConfidence = confidence !== null && confidence >= HIGH_CONFIDENCE_THRESHOLD
 
   return (
     <div className="scan-panel" id="scan-input-panel">
       <div className="scan-panel__heading">
         <h3>Fotografera eller välj en bild</h3>
-        <p>Fotografera ingrediensförteckningen så rakt och tydligt som möjligt.</p>
+        <p>Fotografera baksidan så rakt och tydligt som möjligt.</p>
       </div>
 
       <p className="privacy-note">Bilden behandlas lokalt i din webbläsare.</p>
@@ -199,34 +278,90 @@ export function ScanIngredientPanel({
       )}
 
       {selectedFile && previewUrl && (
-        <div className="selected-image">
-          <figure className="image-preview">
-            <img src={previewUrl} alt="Förhandsvisning av vald ingrediensbild" />
-            <figcaption>
-              <span>{selectedFile.name}</span>
-              <span>{formatFileSize(selectedFile.size)}</span>
-            </figcaption>
-          </figure>
+        <div className="selected-image selected-image--crop-flow">
+          {ocrStatus === 'crop_review' || ocrStatus === 'manual_crop' ? (
+            <ImageCropSelector
+              imageUrl={previewUrl}
+              crop={crop}
+              adjustable={ocrStatus === 'manual_crop'}
+              onChange={setCrop}
+            />
+          ) : (
+            <figure className="image-preview">
+              <img src={previewUrl} alt="Förhandsvisning av vald ingrediensbild" />
+              <figcaption>
+                <span>{selectedFile.name}</span>
+                <span>{formatFileSize(selectedFile.size)}</span>
+              </figcaption>
+            </figure>
+          )}
 
-          <div className="selected-image__actions">
-            <button
-              className="button button--primary"
-              type="button"
-              disabled={isProcessing}
-              onClick={() => {
-                void handleReadImage()
-              }}
-            >
-              {isProcessing ? 'Läser text…' : 'Läs text från bilden'}
-            </button>
-            <button
-              className="button button--secondary"
-              type="button"
-              disabled={isProcessing}
-              onClick={removeSelectedImage}
-            >
-              Ta bort bild
-            </button>
+          <div className="selected-image__content">
+            {ocrStatus === 'crop_review' && (
+              <div className="crop-message" role="status">
+                <strong>Vi hittade ingredienslistan. Kontrollera markeringen.</strong>
+                <p>Endast text inom markeringen läses i nästa steg.</p>
+                <div className="selected-image__actions">
+                  <button
+                    className="button button--primary"
+                    type="button"
+                    onClick={() => void readSelectedRegion()}
+                  >
+                    Använd markerat område
+                  </button>
+                  <button className="button button--secondary" type="button" onClick={beginManualCrop}>
+                    Justera område
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {ocrStatus === 'manual_crop' && (
+              <div className="crop-message" role="status">
+                <strong>Ingredienslistan kunde inte identifieras automatiskt.</strong>
+                <p>
+                  Markera ingrediensförteckningen i bilden eller skriv ingredienserna manuellt.
+                </p>
+                <p>Markera ingredienslistan i bilden för bättre textigenkänning.</p>
+                {ocrError && <p className="field-error">{ocrError}</p>}
+                <div className="selected-image__actions">
+                  <button
+                    className="button button--primary"
+                    type="button"
+                    onClick={() => void readSelectedRegion()}
+                  >
+                    Använd markerat område
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {(ocrStatus === 'idle' || ocrStatus === 'error') && (
+              <div className="selected-image__actions">
+                <button className="button button--primary" type="button" onClick={beginManualCrop}>
+                  Beskär ingredienslistan
+                </button>
+              </div>
+            )}
+
+            {ocrStatus === 'locating' && (
+              <div className="selected-image__actions">
+                <button className="button button--secondary" type="button" disabled>
+                  Beskär ingredienslistan
+                </button>
+              </div>
+            )}
+
+            {ocrStatus !== 'success' && (
+              <button
+                className="button button--text remove-image-button"
+                type="button"
+                disabled={isProcessing}
+                onClick={removeSelectedImage}
+              >
+                Ta bort bild
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -234,17 +369,21 @@ export function ScanIngredientPanel({
       {isProcessing && (
         <div className="ocr-progress" role="status" aria-live="polite">
           <div>
-            <strong>Textigenkänning pågår</strong>
+            <strong>
+              {ocrStatus === 'locating'
+                ? 'Söker efter ingredienslistan'
+                : 'Läser den markerade ingredienslistan'}
+            </strong>
             <span>{progress} %</span>
           </div>
           <progress aria-label="Förlopp för textigenkänning" max="100" value={progress}>
             {progress} %
           </progress>
-          <p>Bearbetningen sker lokalt och kan ta en stund.</p>
+          <p>Bild och text behandlas bara lokalt i webbläsaren.</p>
         </div>
       )}
 
-      {ocrError && (
+      {ocrStatus === 'error' && ocrError && (
         <div className="ocr-error" role="alert">
           <strong>Textigenkänningen misslyckades</strong>
           <p>{ocrError}</p>
@@ -254,31 +393,31 @@ export function ScanIngredientPanel({
       {ocrStatus === 'success' && (
         <form className="ocr-review" onSubmit={handleAnalyze}>
           <div className="ocr-review__heading">
-            <h3>Kontrollera avläst text</h3>
-            {roundedConfidence !== null && (
-              <span>Textigenkänningens tillförlitlighet: {roundedConfidence} %</span>
-            )}
+            <h3>Kontrollera ingredienslistan</h3>
           </div>
 
-          <p className="ocr-review__warning" id="ocr-review-help">
-            OCR kan läsa fel. Kontrollera texten innan analys.
+          <p id="ocr-review-help">
+            Kontrollera att ingredienserna har lästs rätt innan analys.
           </p>
-          {hasLowConfidence && (
-            <p className="ocr-confidence-warning" role="status">
-              Textigenkänningen är osäker. Kontrollera texten noggrant.
-            </p>
-          )}
+          <p
+            className={hasHighConfidence ? 'ocr-confidence-high' : 'ocr-confidence-warning'}
+            role="status"
+          >
+            {hasHighConfidence
+              ? 'Hög textigenkänningssäkerhet'
+              : 'Kontrollera texten noggrant – delar av texten kunde vara svåra att läsa.'}
+          </p>
 
-          <label htmlFor="ocr-ingredient-text">Avläst ingredienstext</label>
+          <label htmlFor="ocr-ingredient-text">Avlästa ingredienser</label>
           <textarea
             ref={ocrTextareaRef}
             id="ocr-ingredient-text"
-            rows={7}
-            value={ocrText}
+            rows={8}
+            value={ingredientText}
             aria-describedby={`ocr-review-help${reviewError ? ' ocr-review-error' : ''}`}
             aria-invalid={Boolean(reviewError)}
             onChange={(event) => {
-              onOcrTextChange(event.target.value)
+              onIngredientTextChange(asIngredientText(event.target.value))
               if (reviewError) setReviewError('')
             }}
           />
@@ -288,17 +427,22 @@ export function ScanIngredientPanel({
             </p>
           )}
 
-          <div className="text-analyzer__actions">
+          <div className="text-analyzer__actions ocr-review__actions">
             <button className="button button--primary" type="submit">
               Analysera ingredienser
             </button>
             <button
               className="button button--secondary"
               type="button"
-              disabled={!ocrText}
-              onClick={() => onOcrTextChange('')}
+              onClick={() => void readSelectedRegion()}
             >
-              Rensa text
+              Läs bilden igen
+            </button>
+            <button className="button button--secondary" type="button" onClick={beginManualCrop}>
+              Justera beskärning
+            </button>
+            <button className="button button--secondary" type="button" onClick={removeSelectedImage}>
+              Ta bort bild
             </button>
           </div>
         </form>

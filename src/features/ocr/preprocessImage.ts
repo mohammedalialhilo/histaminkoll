@@ -28,7 +28,10 @@ export function calculatePreprocessedDimensions(
   }
 }
 
-function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+export function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  type: 'image/jpeg' | 'image/png' = 'image/jpeg',
+): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
@@ -39,13 +42,13 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 
         reject(new Error('Den bearbetade bilden kunde inte skapas.'))
       },
-      'image/jpeg',
-      0.94,
+      type,
+      type === 'image/jpeg' ? 0.95 : undefined,
     )
   })
 }
 
-function loadHtmlImage(file: File): Promise<HTMLImageElement> {
+function loadHtmlImage(file: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image()
     const sourceUrl = URL.createObjectURL(file)
@@ -62,7 +65,7 @@ function loadHtmlImage(file: File): Promise<HTMLImageElement> {
   })
 }
 
-async function createOrientedBitmap(file: File): Promise<ImageBitmap | null> {
+async function createOrientedBitmap(file: Blob): Promise<ImageBitmap | null> {
   if (typeof createImageBitmap !== 'function') return null
 
   try {
@@ -102,4 +105,31 @@ export async function preprocessIngredientImage(file: File): Promise<Blob> {
   bitmap?.close()
 
   return canvasToBlob(canvas)
+}
+
+export interface LoadedImageSource {
+  source: CanvasImageSource
+  width: number
+  height: number
+  close: () => void
+}
+
+export async function loadImageSource(blob: Blob): Promise<LoadedImageSource> {
+  const bitmap = await createOrientedBitmap(blob)
+  if (bitmap) {
+    return {
+      source: bitmap,
+      width: bitmap.width,
+      height: bitmap.height,
+      close: () => bitmap.close(),
+    }
+  }
+
+  const image = await loadHtmlImage(blob)
+  return {
+    source: image,
+    width: image.naturalWidth,
+    height: image.naturalHeight,
+    close: () => undefined,
+  }
 }

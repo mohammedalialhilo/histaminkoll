@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { analyzeIngredients } from '../../features/analyzer'
 import type { IngredientAnalysis } from '../../features/analyzer'
+import { asIngredientText } from '../../features/ocr'
+import type { IngredientText } from '../../features/ocr'
 import { AnalysisResults } from './AnalysisResults'
 import { ScanIngredientPanel } from './ScanIngredientPanel'
 
@@ -16,7 +18,7 @@ interface AnalyzerToolProps {
 export function AnalyzerTool({ analyze = analyzeIngredients }: AnalyzerToolProps) {
   const [mode, setMode] = useState<InputMode>('text')
   const [ingredientText, setIngredientText] = useState('')
-  const [ocrText, setOcrText] = useState('')
+  const [ocrText, setOcrText] = useState<IngredientText>(asIngredientText(''))
   const [lastAnalyzedText, setLastAnalyzedText] = useState('')
   const [lastAnalysisMode, setLastAnalysisMode] = useState<InputMode | null>(null)
   const [analysis, setAnalysis] = useState<IngredientAnalysis | null>(null)
@@ -155,8 +157,8 @@ export function AnalyzerTool({ analyze = analyzeIngredients }: AnalyzerToolProps
 
         <div className="input-panel" hidden={mode !== 'scan'}>
           <ScanIngredientPanel
-            ocrText={ocrText}
-            onOcrTextChange={setOcrText}
+            ingredientText={ocrText}
+            onIngredientTextChange={setOcrText}
             onAnalyze={(text) => runAnalysis(text, 'scan')}
           />
         </div>

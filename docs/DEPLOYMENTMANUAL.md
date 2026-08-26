@@ -480,9 +480,10 @@ Projektet har inga Functions, så använd inga `--functions`-flaggor.
 
 ## Tesseract och OCR efter deployment
 
-Tesseract.js ligger inte i den initiala applikationskoden. När användaren trycker
-på **Läs text från bilden** laddar webbläsaren den lazy Vite-chunken och lokala
-OCR-resurser från samma Netlify-origin.
+Tesseract.js ligger inte i den initiala applikationskoden. När användaren väljer
+en bild laddar webbläsaren den lazy Vite-chunken och lokala OCR-resurser från samma
+Netlify-origin för layoutpasset. Samma worker återanvänds för det bekräftade
+ingrediensområdets andra OCR-pass.
 
 `vite.config.ts` emitterar:
 
@@ -578,13 +579,15 @@ Sidan får inte presentera ett resultat som garanterat säkert eller som diagnos
 ### OCR och redigering
 
 1. Välj en skarp bild med svensk ingredienstext.
-2. Tryck **Läs text från bilden**.
-3. Kontrollera att progress visas och når avslutat läge.
-4. Kontrollera Network enligt nästa avsnitt.
-5. Kontrollera att OCR-resultatet visas i en redigerbar textarea.
-6. Kontrollera varningen att OCR kan göra fel. Vid confidence under 70 procent
-   ska den särskilda osäkerhetsvarningen visas.
-7. Ändra minst ett OCR-fel manuellt.
+2. Kontrollera att layoutpassets progress visas.
+3. Bekräfta det automatiskt markerade området. Om det inte hittas, kontrollera
+   att den manuella beskärningen visas och markera bara ingredienslistan.
+4. Välj **Använd markerat område** och kontrollera att det andra OCR-passets
+   progress visas och når avslutat läge.
+5. Kontrollera Network enligt nästa avsnitt.
+6. Kontrollera att endast ingredienslistan visas i den redigerbara textarean och
+   att produktnamn, näringsvärden och streckkod saknas.
+7. Kontrollera den kvalitativa hög-/kontrollvarningen och ändra minst ett OCR-fel.
 8. Kontrollera att ingen ingrediensanalys startade automatiskt.
 9. Tryck **Analysera ingredienser** och kontrollera att den korrigerade texten,
    inte den ursprungliga OCR-texten, analyseras.
@@ -602,7 +605,8 @@ Gör testet i Chromium/Chrome eller annan webbläsare med motsvarande DevTools:
    personuppgifter.
 5. Kontrollera preview. En `blob:`-URL i DOM eller bildpreview är en lokal
    webbläsarreferens och inte en uppladdning.
-6. Tryck **Läs text från bilden** och vänta tills OCR är klar.
+6. Vänta på layoutpasset, bekräfta ingrediensmarkeringen och välj **Använd markerat
+   område**. Vänta tills det beskurna OCR-passet är klart.
 7. Sortera eller filtrera på **Fetch/XHR** och kontrollera även hela requestlistan.
 8. Det får inte finnas någon `POST`, `PUT`, WebSocket eller request till OpenAI,
    Google, AWS, extern OCR, analytics eller annan tredjepart som innehåller bilden

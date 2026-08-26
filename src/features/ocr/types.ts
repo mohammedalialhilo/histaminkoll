@@ -1,10 +1,19 @@
-export interface OcrProgressUpdate {
-  progress: number
-}
-
-export interface OcrRecognitionResult {
-  text: string
-  confidence: number | null
-}
-
-export type OcrProgressCallback = (update: OcrProgressUpdate) => void
+export type {
+  DetectedIngredientRegion,
+  IngredientOcrResult,
+  IngredientRegionSource,
+  IngredientSectionResult,
+  IngredientText,
+  NormalizedCropRectangle,
+  NutritionDetection,
+  OcrBlock,
+  OcrBoundingBox,
+  OcrLayoutResult,
+  OcrLine,
+  OcrParagraph,
+  OcrProgressCallback,
+  OcrProgressUpdate,
+  OcrWord,
+  PixelCropRectangle,
+  RawOcrText,
+} from './ocrTypes'
